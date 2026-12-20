@@ -130,26 +130,26 @@ export const Toolbar: React.FC<ToolbarProps> = ({
   const currentRemoteInfo = remotes.find((r) => r.name === remote);
 
   return (
-    <div className={`bg-surface-muted/95 border-b border-surface-border px-3 py-2 flex flex-col gap-2 select-none ${isRtl ? 'text-right' : 'text-left'}`}>
+    <div className={`bg-zinc-950/80 backdrop-blur-md border-b border-white/5 px-2.5 py-1 flex flex-col gap-1 select-none ${isRtl ? 'text-right' : 'text-left'}`}>
       {/* Top line: Remote selector & Actions */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 min-h-6">
         {/* Remote selector dropdown */}
         <div className="relative" ref={dropdownRef}>
           <button
             onClick={() => setRemoteDropdownOpen(!remoteDropdownOpen)}
-            className="flex items-center space-x-2 space-x-reverse px-2.5 py-1.5 rounded-lg bg-surface border border-surface-border hover:border-gray-500 text-xs font-semibold text-foreground transition-all shadow-sm"
+            className="flex items-center space-x-1.5 space-x-reverse px-2 py-0.5 rounded bg-white/5 hover:bg-white/10 text-[11px] font-medium text-zinc-200 transition-all cursor-pointer"
           >
             {currentRemoteInfo?.isLocal ? (
-              <HardDrive className="w-4 h-4 text-mac-cyan" />
+              <HardDrive className="w-3 h-3 text-mac-cyan" />
             ) : currentRemoteInfo?.isUnion || currentRemoteInfo?.type === 'union' ? (
-              <Layers className="w-4 h-4 text-purple-400" />
+              <Layers className="w-3 h-3 text-purple-400" />
             ) : (
-              <Cloud className="w-4 h-4 text-mac-accent" />
+              <Cloud className="w-3 h-3 text-mac-accent" />
             )}
-            <span className="truncate max-w-[140px]">
-              {remote === 'Local Mac' ? (isRtl ? 'דיסק מקומי (Mac)' : 'Local Disk (Mac)') : remote || (isRtl ? 'בחר שירות ענן' : 'Select Remote')}
+            <span className="truncate max-w-[130px]">
+              {remote === 'Local Mac' ? (isRtl ? 'דיסק מקומי' : 'Local Disk') : remote || (isRtl ? 'בחר ענן' : 'Select Remote')}
             </span>
-            <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+            <ChevronDown className="w-3 h-3 text-zinc-500" />
           </button>
 
           {/* Dropdown Menu */}
@@ -193,20 +193,20 @@ export const Toolbar: React.FC<ToolbarProps> = ({
         </div>
 
         {/* Transfer & File Action Buttons */}
-        <div className="flex items-center space-x-1.5 space-x-reverse">
+        <div className="flex items-center space-x-1 space-x-reverse">
           {/* Transfer button */}
           {targetPaneRemote && (
             <button
               onClick={onTransferToTarget}
               disabled={selectedCount === 0}
               title={t('toolbar.copyToTargetTitle', { count: selectedCount })}
-              className={`flex items-center space-x-1.5 space-x-reverse px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all ${
+              className={`flex items-center space-x-1 space-x-reverse px-2 py-0.5 rounded text-[11px] font-medium transition-all ${
                 selectedCount > 0
-                  ? 'bg-mac-accent text-white hover:bg-mac-accentHover shadow-sm cursor-pointer'
-                  : 'bg-surface-border/50 text-gray-500 cursor-not-allowed'
+                  ? 'bg-mac-accent text-white hover:bg-mac-accentHover shadow-xs cursor-pointer'
+                  : 'bg-white/[0.03] text-zinc-500 cursor-not-allowed'
               }`}
             >
-              <ArrowLeftRight className="w-3.5 h-3.5" />
+              <ArrowLeftRight className="w-3 h-3" />
               <span>{t('toolbar.copyToTarget', 'העתק')} {selectedCount > 0 ? `(${selectedCount})` : ''}</span>
             </button>
           )}
@@ -218,15 +218,15 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                 type="button"
                 onClick={() => setUploadMenuOpen(!uploadMenuOpen)}
                 title={t('upload.upload', 'העלאה מהמחשב')}
-                className="p-1.5 rounded-lg text-mac-cyan hover:bg-surface-hover active:bg-surface-active transition-colors cursor-pointer flex items-center space-x-1 space-x-reverse"
+                className="p-1 rounded text-zinc-400 hover:text-white hover:bg-white/5 transition-colors cursor-pointer flex items-center space-x-0.5 space-x-reverse"
               >
-                <UploadCloud className="w-4 h-4" />
-                <ChevronDown className="w-2.5 h-2.5 text-gray-400" />
+                <UploadCloud className="w-3.5 h-3.5" />
+                <ChevronDown className="w-2.5 h-2.5 text-zinc-500" />
               </button>
 
               {uploadMenuOpen && (
                 <div
-                  className={`absolute ${isRtl ? 'right-0' : 'left-0'} mt-1 w-44 rounded-xl glass-dropdown border border-surface-border z-50 py-1 shadow-xl animate-in fade-in duration-100`}
+                  className={`absolute ${isRtl ? 'right-0' : 'left-0'} mt-1 w-44 rounded-xl bg-zinc-900/95 backdrop-blur-xl border border-white/10 z-50 py-1 shadow-2xl animate-in fade-in duration-100`}
                 >
                   {onUploadFiles && (
                     <button
@@ -235,7 +235,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                         setUploadMenuOpen(false);
                         onUploadFiles();
                       }}
-                      className="w-full px-3 py-1.5 text-xs text-foreground/90 hover:bg-surface-hover flex items-center space-x-2 space-x-reverse transition-colors cursor-pointer text-start"
+                      className="w-full px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/5 flex items-center space-x-2 space-x-reverse transition-colors cursor-pointer text-start"
                     >
                       <FileUp className="w-3.5 h-3.5 text-mac-cyan" />
                       <span>{t('upload.uploadFiles', 'העלאת קבצים')}</span>
@@ -248,7 +248,7 @@ export const Toolbar: React.FC<ToolbarProps> = ({
                         setUploadMenuOpen(false);
                         onUploadFolder();
                       }}
-                      className="w-full px-3 py-1.5 text-xs text-foreground/90 hover:bg-surface-hover flex items-center space-x-2 space-x-reverse transition-colors cursor-pointer text-start"
+                      className="w-full px-3 py-1.5 text-xs text-zinc-200 hover:bg-white/5 flex items-center space-x-2 space-x-reverse transition-colors cursor-pointer text-start"
                     >
                       <FolderUp className="w-3.5 h-3.5 text-mac-accent" />
                       <span>{t('upload.uploadFolder', 'העלאת תיקייה')}</span>

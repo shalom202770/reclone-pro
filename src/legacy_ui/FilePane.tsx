@@ -500,9 +500,9 @@ export const FilePane: React.FC<FilePaneProps> = ({
 
       {/* Main Content Area */}
       {viewMode === 'list' ? (
-        <div className="flex-1 overflow-auto flex flex-col">
+        <div className="flex-1 overflow-auto flex flex-col bg-zinc-950/40">
           {/* Table Header */}
-          <div className="h-7 border-b border-surface-border bg-surface-muted/80 text-[11px] font-semibold text-gray-400 grid grid-cols-12 items-center px-3 select-none sticky top-0 z-10">
+          <div className="h-6 border-b border-white/5 bg-zinc-900/60 text-[11px] font-medium text-gray-400 grid grid-cols-12 items-center px-3 select-none sticky top-0 z-10 backdrop-blur-md">
             <div
               className="col-span-8 sm:col-span-6 flex items-center space-x-1 space-x-reverse cursor-pointer group min-w-0"
               onClick={() => onSort('Name')}
@@ -528,17 +528,17 @@ export const FilePane: React.FC<FilePaneProps> = ({
           </div>
 
           {/* Table Rows */}
-          <div className="flex-1">
+          <div className="flex-1 divide-y divide-white/[0.03]">
             {sortedItems.length === 0 && !loading ? (
               <div className="h-full flex flex-col items-center justify-center p-8 text-center text-gray-500">
-                <FolderOpen className="w-12 h-12 stroke-[1.2] mb-3 text-gray-600" />
-                <p className="text-sm font-medium text-gray-400">{t('filePane.emptyFolder', 'התיקייה ריקה')}</p>
-                <p className="text-xs text-gray-600 mt-1">
+                <FolderOpen className="w-10 h-10 stroke-[1.2] mb-2 text-gray-600" />
+                <p className="text-xs font-medium text-gray-400">{t('filePane.emptyFolder', 'התיקייה ריקה')}</p>
+                <p className="text-[11px] text-gray-600 mt-0.5">
                   {t('filePane.dragDropHint', 'גרור קבצים לכאן או השתמש בסרגל הכלים להעלאה או יצירת תיקייה')}
                 </p>
               </div>
             ) : (
-              sortedItems.map((item) => {
+              sortedItems.map((item, idx) => {
                 const isSelected = selectedItems.has(item.Path);
                 return (
                   <div
@@ -560,30 +560,32 @@ export const FilePane: React.FC<FilePaneProps> = ({
                         handleOpenFile(item);
                       }
                     }}
-                    className={`h-8 grid grid-cols-12 items-center px-3 text-xs border-b border-surface-border/40 cursor-default transition-colors ${
+                    className={`h-[28px] grid grid-cols-12 items-center px-3 text-[12px] cursor-default transition-colors ${
                       isSelected
-                        ? 'bg-[var(--selection-bg)] text-foreground font-semibold border-r-2 border-r-[var(--selection-border)]'
-                        : 'text-foreground/80 hover:bg-surface-hover/70'
+                        ? 'bg-mac-accent/20 text-white font-medium border-y border-mac-accent/30 shadow-xs'
+                        : idx % 2 === 1
+                        ? 'bg-white/[0.015] text-zinc-300 hover:bg-white/[0.04]'
+                        : 'text-zinc-300 hover:bg-white/[0.04]'
                     }`}
                   >
                     {/* Name + Icon */}
-                    <div className="col-span-8 sm:col-span-6 flex items-center space-x-2.5 space-x-reverse truncate pl-2 min-w-0">
-                      {renderFileIcon(item)}
+                    <div className="col-span-8 sm:col-span-6 flex items-center space-x-2 space-x-reverse truncate pl-2 min-w-0">
+                      {renderFileIcon(item, 'w-3.5 h-3.5')}
                       <span className="truncate">{item.Name}</span>
                     </div>
 
                     {/* Size */}
-                    <div className="col-span-4 sm:col-span-2 font-mono text-[11px] text-gray-400 truncate">
+                    <div className="col-span-4 sm:col-span-2 font-mono text-[11px] text-zinc-400 truncate">
                       {item.IsDir ? '--' : formatBytes(item.Size)}
                     </div>
 
                     {/* Type */}
-                    <div className="hidden sm:block sm:col-span-2 pr-2 truncate text-[11px] text-gray-400">
+                    <div className="hidden sm:block sm:col-span-2 pr-2 truncate text-[11px] text-zinc-400">
                       {getHebrewType(item)}
                     </div>
 
                     {/* Date Modified */}
-                    <div className="hidden sm:block sm:col-span-2 text-[11px] text-gray-400 truncate font-mono">
+                    <div className="hidden sm:block sm:col-span-2 text-[11px] text-zinc-400 truncate font-mono">
                       {formatDate(item.ModTime)}
                     </div>
                   </div>
@@ -593,18 +595,18 @@ export const FilePane: React.FC<FilePaneProps> = ({
           </div>
         </div>
       ) : (
-        /* Grid / Cards View */
-        <div ref={gridContainerRef} className="flex-1 overflow-auto p-5">
+        /* Grid / Cards View - Linear / macOS Compact Style */
+        <div ref={gridContainerRef} className="flex-1 overflow-auto p-3 bg-zinc-950/40">
           {sortedItems.length === 0 && !loading ? (
             <div className="h-full flex flex-col items-center justify-center p-8 text-center text-gray-500">
-              <FolderOpen className="w-12 h-12 stroke-[1.2] mb-3 text-gray-600" />
-              <p className="text-sm font-medium text-gray-400">התיקייה ריקה</p>
+              <FolderOpen className="w-10 h-10 stroke-[1.2] mb-2 text-gray-600" />
+              <p className="text-xs font-medium text-gray-400">התיקייה ריקה</p>
             </div>
           ) : (
             <div
-              className="grid gap-4 select-none"
+              className="grid gap-2 select-none"
               style={{
-                gridTemplateColumns: `repeat(auto-fill, minmax(${Math.max(128, Math.min(gridIconSize, 240))}px, 1fr))`,
+                gridTemplateColumns: `repeat(auto-fill, minmax(${Math.max(80, Math.min(gridIconSize, 140))}px, 1fr))`,
               }}
             >
               {sortedItems.map((item) => {
@@ -616,7 +618,7 @@ export const FilePane: React.FC<FilePaneProps> = ({
                 const isVideo = !item.IsDir && VIDEO_EXTENSIONS.has(ext);
                 const isPdf = !item.IsDir && ext === 'pdf';
                 const isThumbCandidate = !item.IsDir && THUMBNAIL_EXTENSIONS.has(ext);
-                const iconSvgSize = Math.max(24, Math.min(52, Math.round(gridIconSize * 0.36)));
+                const iconSvgSize = Math.max(18, Math.min(32, Math.round(gridIconSize * 0.38)));
 
                 return (
                   <div
@@ -639,10 +641,10 @@ export const FilePane: React.FC<FilePaneProps> = ({
                       }
                     }}
                     title={item.Name}
-                    className={`group relative p-2.5 rounded-xl flex flex-col items-center justify-start cursor-default transition-all duration-150 select-none border ${
+                    className={`group relative p-1.5 rounded-lg flex flex-col items-center justify-start cursor-default transition-all duration-100 select-none border ${
                       isSelected
-                        ? 'bg-[var(--selection-bg)] border-[var(--selection-border)]/50 ring-1 ring-[var(--selection-border)]/20'
-                        : 'border-surface-border/50 bg-surface-muted/20 hover:bg-surface-hover/60 hover:border-surface-border'
+                        ? 'bg-mac-accent/20 border-mac-accent/40 shadow-xs'
+                        : 'bg-zinc-900/60 border-white/5 hover:bg-zinc-800/60 hover:border-white/10'
                     }`}
                   >
                     {/* Top/Center: Dedicated Proportional Preview Container */}
@@ -660,12 +662,10 @@ export const FilePane: React.FC<FilePaneProps> = ({
                       }}
                       data-thumb-path={item.Path}
                       data-thumb-id={item.ID || ''}
-                      className={`w-full aspect-square rounded-xl flex items-center justify-center overflow-hidden relative mb-2.5 transition-all ${
+                      className={`w-full aspect-square rounded-md flex items-center justify-center overflow-hidden relative mb-1 transition-all ${
                         isSelected
-                          ? 'border-2 border-[var(--selection-border)] shadow-md bg-surface'
-                          : item.IsDir
-                            ? 'border-[1.5px] border-[var(--folder-border)] shadow-[var(--folder-shadow)] bg-surface/50 group-hover:border-[var(--folder-border-hover)] group-hover:bg-surface/80'
-                            : 'border-[1.5px] border-[var(--icon-container-border)] bg-surface/50 group-hover:border-[var(--icon-container-border-hover)] group-hover:bg-surface/80'
+                          ? 'border border-mac-accent/50 bg-zinc-900'
+                          : 'border border-white/5 bg-zinc-950/50 group-hover:border-white/10'
                       }`}
                     >
                       {showThumb ? (
@@ -699,10 +699,10 @@ export const FilePane: React.FC<FilePaneProps> = ({
 
                     {/* Bottom: Cleanly truncated name & muted metadata without container box */}
                     <div className="w-full flex flex-col items-center text-center px-0.5">
-                      <span className={`text-xs font-medium truncate max-w-full leading-tight ${isSelected ? 'text-[var(--selection-border)] font-semibold' : 'text-foreground'}`}>
+                      <span className={`text-[11px] font-medium truncate max-w-full leading-tight ${isSelected ? 'text-white font-semibold' : 'text-zinc-200'}`}>
                         {item.Name}
                       </span>
-                      <span className="text-[11px] text-gray-400 font-normal truncate max-w-full mt-0.5 font-mono">
+                      <span className="text-[10px] text-zinc-400 font-normal truncate max-w-full mt-0.5 font-mono">
                         {item.IsDir ? 'תיקייה' : formatBytes(item.Size)}
                       </span>
                     </div>

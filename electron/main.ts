@@ -45,7 +45,10 @@ function createWindow() {
     minHeight: 380,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 16 },
-    backgroundColor: '#120e0c',
+    backgroundColor: '#00000000',
+    transparent: process.platform === 'darwin',
+    vibrancy: process.platform === 'darwin' ? 'under-window' : undefined,
+    visualEffectState: 'active',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       nodeIntegration: false,
@@ -226,11 +229,13 @@ ipcMain.handle('rclone:get-share-link', async (_event, { remote, filePath }: { r
       if (err || !url || !/^https?:\/\//i.test(url)) {
         resolve({ success: false, error: String(stderr || err?.message || 'Could not create a public link.').trim() });
       } else {
-        resolve({ success: true, url });
+        const cleanUrl = url.split('?')[0];
+        resolve({ success: true, url: cleanUrl });
       }
     });
   });
 });
+
 
 ipcMain.handle('rclone:create-folder', async (_event, { remote, path: dirPath, folderName }) => {
   return await rclone.createDirectory(remote, dirPath, folderName);

@@ -47,7 +47,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const { t, isRtl } = useTranslation();
 
   return (
-    <header className="mac-drag-region h-11 bg-surface border-b border-surface-border flex items-center justify-between px-3 shrink-0 select-none z-30">
+    <header className="mac-drag-region h-9 bg-zinc-950/80 backdrop-blur-md border-b border-white/5 flex items-center justify-between px-3 shrink-0 select-none z-30">
       {/* Branding & Status Indicator */}
       <div className={`flex items-center gap-4 min-w-0 ${isRtl ? 'pr-[110px]' : 'pl-[78px]'}`}>
         {/* Logo & App Name */}
@@ -80,7 +80,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         {updateInfo?.status === 'available' && (
           <button
             onClick={onOpenUpdatePrompt}
-            className="mac-no-drag flex items-center space-x-1.5 space-x-reverse px-2.5 py-0.5 rounded-full bg-mac-accent/20 border border-mac-accent/40 text-[10px] text-mac-accent hover:border-mac-accent transition-all animate-pulse cursor-pointer shadow-xs"
+            className="mac-no-drag flex items-center space-x-1.5 space-x-reverse px-2.5 py-0.5 rounded-full bg-mac-accent/15 border border-mac-accent/30 text-[10px] text-mac-accent hover:border-mac-accent/60 transition-all animate-pulse cursor-pointer shadow-xs"
             title={t('updater.newVersionFound', 'גרסה חדשה זמינה! לחץ לפתיחה')}
           >
             <Sparkles className="w-3 h-3 text-mac-accent" />
@@ -91,10 +91,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         {updateInfo?.status === 'downloading' && (
           <button
             onClick={onOpenUpdatePrompt}
-            className="mac-no-drag flex items-center space-x-1.5 space-x-reverse px-2.5 py-0.5 rounded-full bg-blue-500/20 border border-blue-500/40 text-[10px] text-blue-400 hover:border-blue-400 transition-all cursor-pointer shadow-xs"
+            className="mac-no-drag flex items-center space-x-1.5 space-x-reverse px-2.5 py-0.5 rounded-full bg-surface-muted border border-surface-border text-[10px] text-foreground hover:border-surface-border/80 transition-all cursor-pointer shadow-xs"
             title={t('updater.downloading', 'מוריד עדכון')}
           >
-            <Loader2 className="w-3 h-3 animate-spin text-blue-400" />
+            <Loader2 className="w-3 h-3 animate-spin text-mac-accent" />
             <span className="font-mono font-semibold">{updateInfo.percent || 0}%</span>
           </button>
         )}
@@ -112,51 +112,51 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       </div>
 
       {/* Middle side: Pane Toggle */}
-      <div className="mac-no-drag flex items-center gap-1 bg-surface-muted p-1 rounded-lg border border-surface-border shrink-0">
+      <div className="mac-no-drag flex items-center bg-surface-muted/80 p-0.5 rounded-md border border-white/5 shrink-0">
         <button
           onClick={onToggleDualPane}
           title={dualPane ? t('titlebar.singlePaneTitle', 'מעבר לחלון יחיד') : t('titlebar.dualPaneTitle', 'מעבר לתצוגה כפולה')}
-          className={`flex min-h-8 min-w-[112px] items-center justify-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+          className={`flex h-6 min-w-[85px] items-center justify-center gap-1.5 whitespace-nowrap px-2 rounded text-[11px] font-medium transition-all cursor-pointer ${
             dualPane
-              ? 'bg-mac-accent text-white shadow-sm'
-              : 'text-gray-400 hover:text-white hover:bg-surface-hover'
+              ? 'bg-mac-accent text-white shadow-xs'
+              : 'text-zinc-400 hover:text-white'
           }`}
         >
-          <Columns2 className="w-3.5 h-3.5" />
+          <Columns2 className="w-3 h-3" />
           <span>{t('titlebar.dualPane', 'תצוגה כפולה')}</span>
         </button>
 
         <button
           onClick={onToggleDualPane}
           title={t('titlebar.singlePaneTitle', 'חלון יחיד')}
-          className={`flex min-h-8 min-w-[112px] items-center justify-center gap-2 whitespace-nowrap px-3 py-1.5 rounded-md text-xs font-medium transition-all ${
+          className={`flex h-6 min-w-[85px] items-center justify-center gap-1.5 whitespace-nowrap px-2 rounded text-[11px] font-medium transition-all cursor-pointer ${
             !dualPane
-              ? 'bg-mac-accent text-white shadow-sm'
-              : 'text-gray-400 hover:text-white hover:bg-surface-hover'
+              ? 'bg-mac-accent text-white shadow-xs'
+              : 'text-zinc-400 hover:text-white'
           }`}
         >
-          <Square className="w-3.5 h-3.5" />
+          <Square className="w-3 h-3" />
           <span>{t('titlebar.singlePane', 'חלון יחיד')}</span>
         </button>
       </div>
 
       {/* Right / Left Side Tools */}
-      <div className="mac-no-drag flex items-center space-x-1.5 space-x-reverse">
+      <div className="mac-no-drag flex items-center space-x-1 space-x-reverse">
         {/* Accounts management */}
         <button
           onClick={onOpenAccounts}
           title={t('titlebar.accountsTitle', 'ניהול חשבונות ענן ואחסון')}
-          className="flex items-center space-x-1.5 space-x-reverse px-2.5 py-1 rounded-lg bg-surface border border-surface-border text-xs font-medium text-gray-200 hover:text-white hover:bg-surface-hover active:bg-surface-active transition-colors shadow-sm"
+          className="flex items-center space-x-1.5 space-x-reverse px-2 py-1 rounded-md text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
         >
           <Users className="w-3.5 h-3.5 text-mac-accent" />
-          <span>{t('titlebar.accounts', 'ניהול חשבונות')}</span>
+          <span>{t('titlebar.accounts', 'חשבונות')}</span>
         </button>
 
         {/* Compare folders */}
         <button
           onClick={onOpenCompare}
           title={t('titlebar.compareTitle', 'השוואת תיקיות וסנכרון בין הפאנלים')}
-          className="flex items-center space-x-1.5 space-x-reverse px-2.5 py-1 rounded-lg bg-surface border border-surface-border text-xs font-medium text-gray-200 hover:text-white hover:bg-surface-hover active:bg-surface-active transition-colors shadow-sm"
+          className="flex items-center space-x-1.5 space-x-reverse px-2 py-1 rounded-md text-xs font-medium text-zinc-300 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
         >
           <GitCompare className="w-3.5 h-3.5 text-mac-cyan" />
           <span>{t('titlebar.compare', 'השוואה')}</span>
@@ -166,7 +166,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           onClick={onRefreshAll}
           title={t('titlebar.refreshAllTitle', 'טען מחדש את שני הפאנלים')}
-          className="p-1.5 rounded-lg text-foreground/75 hover:text-foreground hover:bg-surface-hover active:bg-surface-active transition-colors"
+          className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
         >
           <RefreshCw className="w-3.5 h-3.5" />
         </button>
@@ -175,10 +175,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           onClick={onToggleLogs}
           title={t('titlebar.logsTitle', 'יומן פקודות Rclone בזמן אמת')}
-          className={`flex items-center space-x-1 space-x-reverse px-2 py-1 rounded-lg text-xs font-medium transition-colors ${
+          className={`flex items-center space-x-1 space-x-reverse px-2 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
             logsOpen
-              ? 'bg-mac-accent/15 text-mac-accent border border-mac-accent/30'
-              : 'text-foreground/75 hover:text-foreground hover:bg-surface-hover'
+              ? 'bg-mac-accent/20 text-mac-accent'
+              : 'text-zinc-400 hover:text-white hover:bg-white/[0.06]'
           }`}
         >
           <Terminal className="w-3.5 h-3.5" />
@@ -189,7 +189,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           onClick={onOpenSettings}
           title={t('titlebar.settingsTitle', 'הגדרות מתקדמות')}
-          className="p-1.5 rounded-lg text-foreground/75 hover:text-foreground hover:bg-surface-hover active:bg-surface-active transition-colors"
+          className="p-1 rounded-md text-zinc-400 hover:text-white hover:bg-white/[0.06] transition-colors cursor-pointer"
         >
           <Settings className="w-3.5 h-3.5" />
         </button>

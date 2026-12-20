@@ -101,6 +101,8 @@ export interface AppSettings {
   theme: ThemeMode;
   customTheme?: CustomThemeColors;
   defaultLocalPath: string;
+  glassOpacity?: number; // 0 to 100
+
   autoBackupEnabled?: boolean;
   autoBackupIntervalHours?: number;
   autoBackupSource?: string;

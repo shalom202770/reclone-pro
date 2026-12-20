@@ -125,21 +125,21 @@ export const TransferManager: React.FC<TransferManagerProps> = ({
       )}
 
       {/* Header Bar */}
-      <div className="h-10 px-4 bg-surface-muted flex items-center justify-between border-b border-surface-border/50">
+      <div className="h-8 px-3 bg-surface-muted/95 flex items-center justify-between border-b border-surface-border/50 text-xs">
         {/* Left: Overall Throughput & Status */}
-        <div className="flex items-center space-x-3 space-x-reverse">
+        <div className="flex items-center space-x-2.5 space-x-reverse">
           <button
             onClick={onToggleExpand}
-            className="flex items-center space-x-2 space-x-reverse text-xs font-semibold text-foreground hover:text-mac-accent transition-colors cursor-pointer"
+            className="flex items-center space-x-1.5 space-x-reverse text-xs font-semibold text-foreground hover:text-mac-accent transition-colors cursor-pointer"
           >
-            <div className="flex items-center justify-center w-5 h-5 rounded-md bg-surface border border-surface-border">
+            <div className="flex items-center justify-center w-4 h-4 rounded bg-surface border border-surface-border">
               {isExpanded ? (
-                <ChevronDown className="w-3.5 h-3.5 text-gray-400" />
+                <ChevronDown className="w-3 h-3 text-gray-400" />
               ) : (
-                <ChevronUp className="w-3.5 h-3.5 text-gray-400" />
+                <ChevronUp className="w-3 h-3 text-gray-400" />
               )}
             </div>
-            <span>{t('transfer.title', 'מנהל העברות והורדות (Queue)')}</span>
+            <span className="text-[11px] font-medium">{t('transfer.title', 'מנהל העברות')}</span>
           </button>
 
           {/* Real-time throughput */}
