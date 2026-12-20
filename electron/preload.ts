@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
-import type { RemoteInfo, RcloneItem, TransferTask, AppSettings, LogEntry, RemoteStorageInfo } from '../src/types';
+import type { RemoteInfo, RcloneItem, TransferTask, AppSettings, LogEntry, RemoteStorageInfo, SyncFilters, SyncMode, SyncPreview } from '../src/types';
 
 const api = {
   isMac: process.platform === 'darwin',
@@ -46,8 +46,8 @@ const api = {
   getStorageUsage: (remote: string): Promise<RemoteStorageInfo> => {
     return ipcRenderer.invoke('rclone:get-storage-usage', remote);
   },
-  getShareLink: (remote: string, filePath: string): Promise<{ success: boolean; url?: string; error?: string }> => {
-    return ipcRenderer.invoke('rclone:get-share-link', { remote, filePath });
+  getShareLink: (remote: string, filePath: string, isDir?: boolean): Promise<{ success: boolean; url?: string; error?: string }> => {
+    return ipcRenderer.invoke('rclone:get-share-link', { remote, filePath, isDir });
   },
   createFolder: (remote: string, path: string, folderName: string): Promise<boolean> => {
     return ipcRenderer.invoke('rclone:create-folder', { remote, path, folderName });
@@ -69,6 +69,18 @@ const api = {
   showNotification: (title: string, body: string): Promise<boolean> => {
     return ipcRenderer.invoke('app:show-notification', { title, body });
   },
+  updateRemoteKey: (name: string, clientId: string, clientSecret: string): Promise<boolean> => {
+    return ipcRenderer.invoke('rclone:update-remote-key', { name, clientId, clientSecret });
+  },
+  checkGoogleClientId: (clientId: string): Promise<{ ok: boolean; reason?: 'format' | 'unknown' | 'network' }> => {
+    return ipcRenderer.invoke('google:check-client-id', clientId);
+  },
+  setNativeTheme: (mode: 'dark' | 'light' | 'auto'): Promise<boolean> => {
+    return ipcRenderer.invoke('theme:set', mode);
+  },
+  setFastEngine: (enabled: boolean): Promise<boolean> => {
+    return ipcRenderer.invoke('engine:set-enabled', enabled);
+  },
   deleteRemote: (name: string): Promise<boolean> => {
     return ipcRenderer.invoke('rclone:delete-remote', name);
   },
@@ -80,6 +92,34 @@ const api = {
   },
   installViaHomebrew: (): Promise<{ success: boolean; message: string }> => {
     return ipcRenderer.invoke('rclone:install-homebrew');
+  },
+  previewSync: (id: string, srcRemote: string, srcPath: string, dstRemote: string, dstPath: string, mode: SyncMode, checksum: boolean, filters?: SyncFilters): Promise<SyncPreview> =>
+    ipcRenderer.invoke('sync:preview', { id, srcRemote, srcPath, dstRemote, dstPath, mode, checksum, filters }),
+  cancelSyncPreview: (id: string): Promise<boolean> => ipcRenderer.invoke('sync:preview-cancel', id),
+  searchStart: (id: string, remote: string, path: string, term: string): Promise<boolean> => ipcRenderer.invoke('search:start', { id, remote, path, term }),
+  searchCancel: (id: string): Promise<boolean> => ipcRenderer.invoke('search:cancel', id),
+  onSearchBatch: (cb: (p: { id: string; items: RcloneItem[] }) => void) => {
+    const handler = (_e: unknown, p: any) => cb(p);
+    ipcRenderer.on('search:batch', handler);
+    return () => { ipcRenderer.removeListener('search:batch', handler); };
+  },
+  onSearchDone: (cb: (p: { id: string; error?: string; cancelled?: boolean }) => void) => {
+    const handler = (_e: unknown, p: any) => cb(p);
+    ipcRenderer.on('search:done', handler);
+    return () => { ipcRenderer.removeListener('search:done', handler); };
+  },
+  ffmpegStatus: (): Promise<{ found: boolean; path: string; version: string; own: boolean }> => ipcRenderer.invoke('ffmpeg:status'),
+  installFfmpeg: (): Promise<{ success: boolean; message: string; path?: string }> => ipcRenderer.invoke('ffmpeg:install'),
+  onFfmpegInstallProgress: (cb: (p: { stage: 'version' | 'download' | 'verify' | 'unpack' | 'done'; percent: number }) => void) => {
+    const handler = (_e: unknown, p: any) => cb(p);
+    ipcRenderer.on('ffmpeg:install-progress', handler);
+    return () => { ipcRenderer.removeListener('ffmpeg:install-progress', handler); };
+  },
+  installRcloneDownload: (): Promise<{ success: boolean; message: string; path?: string }> => ipcRenderer.invoke('rclone:install-download'),
+  onRcloneInstallProgress: (cb: (p: { stage: 'version' | 'download' | 'verify' | 'unpack' | 'done'; percent: number }) => void) => {
+    const handler = (_e: unknown, p: any) => cb(p);
+    ipcRenderer.on('rclone:install-progress', handler);
+    return () => { ipcRenderer.removeListener('rclone:install-progress', handler); };
   },
   installForWindows: (): Promise<{ success: boolean; message: string; path?: string }> => {
     return ipcRenderer.invoke('rclone:install-windows');
@@ -126,6 +166,9 @@ const api = {
   openExternal: (url: string): Promise<boolean> => {
     return ipcRenderer.invoke('shell:open-external', url);
   },
+  getPreview: (remote: string, filePath: string, size?: number): Promise<{
+    kind: 'image' | 'convert' | 'video' | 'audio' | 'pdf' | 'text' | 'none'; url?: string; text?: string; truncated?: boolean; tooBig?: boolean; unsupported?: boolean; error?: string;
+  }> => ipcRenderer.invoke('preview:get', { remote, filePath, size }),
   getThumbnailUrl: (remote: string, filePath: string, fileId?: string): Promise<string | null> => {
     return ipcRenderer.invoke('rclone:get-thumbnail-url', { remote, filePath, fileId });
   },
@@ -164,6 +207,9 @@ const api = {
     return () => {
       ipcRenderer.removeListener('rclone:transfer-progress', handler);
     };
+  },
+  getLogBacklog: (): Promise<LogEntry[]> => {
+    return ipcRenderer.invoke('rclone:get-log-backlog');
   },
   onLog: (callback: (data: LogEntry) => void) => {
     const handler = (_event: any, data: any) => callback(data);

@@ -1,52 +1,63 @@
-:root {
-  --glass-opacity: 0.65;
-  --bg-app: rgba(10, 10, 10, var(--glass-opacity));
-  --border-app: rgba(255, 255, 255, 0.08);
-  --accent-color: #3b82f6;
-  --text-primary: #f8fafc;
-  --text-secondary: #94a3b8;
-}
-
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Inter, sans-serif;
-  background: transparent;
-  color: var(--text-primary);
-  margin: 0;
-  padding: 0;
-}
-
-.liquid-glass {
-  background: var(--bg-app);
-  backdrop-filter: blur(20px);
-  border: 1px solid var(--border-app);
-}
-
-@import '@fontsource-variable/rubik';
-@import url('https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;500;600;700&family=Heebo:wght@300;400;500;600;700&family=Roboto:wght@300;400;500;700&display=swap');
-
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --glass-opacity: 0.65;
-  --glass-blur: 24px;
-  --glass-bg: rgba(18, 18, 24, var(--glass-opacity));
-  --glass-surface: rgba(28, 28, 36, var(--glass-opacity));
-  --glass-card: rgba(36, 36, 46, 0.45);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-border-subtle: rgba(255, 255, 255, 0.04);
-  --glass-hover: rgba(255, 255, 255, 0.06);
-  --glass-active: rgba(255, 255, 255, 0.1);
-  --accent: #3b82f6;
-  --accent-hover: #2563eb;
-  --accent-muted: rgba(59, 130, 246, 0.15);
-  --foreground: #f4f4f5;
-  --foreground-muted: #a1a1aa;
+/*
+ * Colour tokens. Components never hard-code light/dark colours: they use Tailwind classes that read these variables
+ * (see tailwind.config.js), so switching theme = switching the values below.
+ * Triplets are "R G B" so Tailwind can add opacity (bg-white/10, text-zinc-400 ...).
+ * In the light theme "white" means ink (dark) and "black" means paper: overlays like bg-white/5 stay a gentle tint on both.
+ */
+:root,
+:root[data-theme='dark'],
+.rc-dark-scope {
+  color-scheme: dark;
+  --c-ink: 255 255 255;
+  --c-void: 0 0 0;
+  --c-z100: 244 244 245; --c-z200: 228 228 231; --c-z300: 212 212 216; --c-z400: 161 161 170;
+  --c-z500: 113 113 122; --c-z600: 82 82 91; --c-z700: 63 63 70;
+  --c-sky200: 186 230 253; --c-sky300: 125 211 252; --c-sky400: 56 189 248;
+  --c-red200: 254 202 202; --c-red300: 252 165 165; --c-red400: 248 113 113;
+  --c-violet300: 196 181 253; --c-teal300: 94 234 212; --c-rose300: 253 164 175;
+  --c-bar: 30 31 37; --c-main: 12 13 16; --c-chrome: 17 18 22; --c-side: 9 10 12; --c-modal: 14 15 19; --c-pop: 20 22 27;
+  --c-text: 244 244 245;
+  --c-green300: 134 239 172; --c-green400: 74 222 128;
+  --rc-folder-default: 56 189 248;
+  /* file kind colours (the label on a file icon) */
+  --cat-video: 244 63 94; --cat-audio: 20 184 166; --cat-image: 139 92 246; --cat-pdf: 239 68 68; --cat-sheet: 34 160 94;
+  --cat-slides: 168 85 247; --cat-doc: 59 130 246; --cat-archive: 100 116 139; --cat-code: 99 102 241; --cat-other: 113 113 122;
 }
 
+:root[data-theme='light'] {
+  color-scheme: light;
+  --c-ink: 22 24 29;
+  --c-void: 255 255 255;
+  --c-z100: 24 24 27; --c-z200: 39 39 42; --c-z300: 63 63 70; --c-z400: 82 82 91;
+  --c-z500: 113 113 122; --c-z600: 140 140 150; --c-z700: 185 185 193;
+  --c-sky200: 7 89 133; --c-sky300: 3 105 161; --c-sky400: 2 132 199;
+  --c-red200: 127 29 29; --c-red300: 185 28 28; --c-red400: 220 38 38;
+  --c-violet300: 109 40 217; --c-teal300: 15 118 110; --c-rose300: 190 18 60;
+  --c-bar: 255 255 255; --c-main: 255 255 255; --c-chrome: 251 251 253; --c-side: 248 248 251; --c-modal: 252 252 253; --c-pop: 255 255 255;
+  --c-text: 24 24 27;
+  --c-green300: 21 128 61; --c-green400: 22 163 74;
+  --rc-folder-default: 2 132 199;
+}
+
+/* Quick Look: always a dark grey window, so it stands apart from the app in both themes */
+.rc-dark-scope { --c-modal: 62 62 67; --c-main: 48 48 53; --c-pop: 70 70 76; }
+
+/* user-chosen folder colour (Settings > Appearance) overrides the theme's default */
+.rc-folder-icon { color: rgb(var(--rc-folder-custom, var(--rc-folder-default))); }
+
+/* Glass: alpha comes from the Settings slider (--rc-alpha). On macOS the window is see-through, so this is visible. */
+:root { --rc-alpha: 0.89; }
+.rc-bg-main { background-color: rgb(var(--c-main) / var(--rc-alpha)); }
+.rc-bg-bar { background-color: rgb(var(--c-bar) / var(--rc-alpha)); }
+.rc-bg-chrome { background-color: rgb(var(--c-chrome) / var(--rc-alpha)); }
+.rc-bg-side { background-color: rgb(var(--c-side) / var(--rc-alpha)); }
+
 * {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Heebo", "Rubik", "Assistant", "Segoe UI", sans-serif !important;
+  box-sizing: border-box;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -57,68 +68,56 @@ html, body, #root {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  box-sizing: border-box;
-  background-color: transparent;
 }
 
+/* Native system font (SF Pro on Mac, Segoe UI on Windows); Hebrew falls back to the system Hebrew font. */
 body {
+  font-family: var(--app-font, -apple-system), BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, "Noto Sans Hebrew", sans-serif;
+  font-size: 13px;
   direction: rtl;
   text-align: right;
-  color: var(--foreground);
+  color: rgb(var(--c-text));
+  background: transparent !important; /* the window itself is see-through on macOS; surfaces paint their own colour */
 }
 
-.mac-drag-region {
-  -webkit-app-region: drag;
-  user-select: none;
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* slim range slider (icon size, settings): thin track, small round thumb in the accent colour */
+.rc-range { -webkit-appearance: none; appearance: none; background: transparent; height: 16px; cursor: pointer; }
+.rc-range::-webkit-slider-runnable-track { height: 3px; border-radius: 9999px; background: rgb(var(--c-ink) / 0.2); }
+.rc-range::-webkit-slider-thumb {
+  -webkit-appearance: none; appearance: none; width: 13px; height: 13px; margin-top: -5px; border-radius: 9999px;
+  background: rgb(var(--c-sky400)); border: 2px solid rgb(var(--c-main)); box-shadow: 0 0 0 1px rgb(var(--c-ink) / 0.25);
+}
+.rc-range:focus-visible::-webkit-slider-thumb { box-shadow: 0 0 0 2px rgb(var(--c-sky400) / 0.6); }
+
+/* the same slider on the always-dark player bar: fixed light colours, so it reads in the light theme too */
+.rc-range-on-dark::-webkit-slider-runnable-track { background: rgb(255 255 255 / 0.28); }
+.rc-range-on-dark::-webkit-slider-thumb { background: #fff; border: 0; box-shadow: none; width: 12px; height: 12px; margin-top: -4.5px; }
+
+.mac-drag-region { -webkit-app-region: drag; user-select: none; }
+.mac-no-drag { -webkit-app-region: no-drag; }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: rgb(var(--c-ink) / 0.16); border-radius: 9999px; border: 2px solid transparent; background-clip: padding-box; }
+::-webkit-scrollbar-thumb:hover { background: rgb(var(--c-ink) / 0.3); background-clip: padding-box; border: 2px solid transparent; }
+
+/* Loading placeholders for the file browser */
+@keyframes rc-shimmer { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+.rc-shimmer {
+  background: linear-gradient(90deg, rgb(var(--c-ink) / 0.05) 25%, rgb(var(--c-ink) / 0.1) 50%, rgb(var(--c-ink) / 0.05) 75%);
+  background-size: 200% 100%;
+  animation: rc-shimmer 1.6s linear infinite;
+}
+@keyframes rc-progress { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+.rc-progress { position: relative; overflow: hidden; background: transparent; transition: opacity 150ms; }
+.rc-progress::after {
+  content: ''; position: absolute; inset: 0; width: 40%;
+  background: rgb(var(--c-sky400) / 0.7);
+  animation: rc-progress 1.1s ease-in-out infinite;
 }
 
-.mac-no-drag {
-  -webkit-app-region: no-drag;
-}
-
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 9999px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
-}
-
-.liquid-glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-  border: 1px solid var(--glass-border);
-}
-
-.liquid-surface {
-  background: var(--glass-surface);
-  backdrop-filter: blur(var(--glass-blur));
-  -webkit-backdrop-filter: blur(var(--glass-blur));
-}
-
-.liquid-card {
-  background: var(--glass-card);
-  border: 1px solid var(--glass-border-subtle);
-}
-
-.liquid-pill {
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  transition: all 0.15s ease;
-}
-
-.liquid-pill:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: rgba(255, 255, 255, 0.15);
+@media (prefers-reduced-motion: reduce) {
+  .rc-shimmer, .rc-progress::after { animation: none; }
 }

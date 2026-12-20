@@ -11,12 +11,10 @@ export interface FontOption {
 }
 
 export const AVAILABLE_FONTS: FontOption[] = [
-  { id: 'rubik', name: 'Rubik (Default)', value: "'Rubik Variable', 'Rubik', 'Inter', -apple-system, sans-serif" },
-  { id: 'inter', name: 'Inter', value: "'Inter', -apple-system, BlinkMacSystemFont, sans-serif" },
-  { id: 'system', name: 'System UI', value: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" },
-  { id: 'roboto', name: 'Roboto', value: "'Roboto', -apple-system, BlinkMacSystemFont, sans-serif" },
-  { id: 'assistant', name: 'Assistant (עברית נקייה)', value: "'Assistant', -apple-system, BlinkMacSystemFont, sans-serif" },
-  { id: 'heebo', name: 'Heebo (מודרני)', value: "'Heebo', -apple-system, BlinkMacSystemFont, sans-serif" },
+  // the system font is the default: it is what native apps use (SF Pro on Mac, Segoe UI on Windows)
+  { id: 'system', name: 'System (default)', value: "-apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, 'Noto Sans Hebrew', sans-serif" },
+  { id: 'heebo', name: 'Heebo', value: "'Heebo', -apple-system, BlinkMacSystemFont, sans-serif" },
+  { id: 'assistant', name: 'Assistant', value: "'Assistant', -apple-system, BlinkMacSystemFont, sans-serif" },
 ];
 
 const translations: Record<Language, any> = { he, en };
@@ -45,9 +43,9 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [font, setFontState] = useState<string>(() => {
     try {
-      return localStorage.getItem('reclone_font') || 'rubik';
+      return localStorage.getItem('reclone_font_v2') || 'system';
     } catch {
-      return 'rubik';
+      return 'system';
     }
   });
 
@@ -64,7 +62,7 @@ export const I18nProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const setFont = useCallback((fontId: string) => {
     setFontState(fontId);
     try {
-      localStorage.setItem('reclone_font', fontId);
+      localStorage.setItem('reclone_font_v2', fontId);
     } catch {}
   }, []);
 

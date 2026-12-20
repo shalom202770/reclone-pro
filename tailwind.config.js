@@ -1,82 +1,33 @@
 /** @type {import('tailwindcss').Config} */
+const v = (name) => `rgb(var(${name}) / <alpha-value>)`;
+
 module.exports = {
   darkMode: ['class'],
-  content: [
-    './index.html',
-    './src/**/*.{js,ts,jsx,tsx}',
-  ],
+  content: ['./index.html', './src/**/*.{js,ts,jsx,tsx}'],
   theme: {
     extend: {
+      // Every colour the interface uses reads a CSS variable, so the light/dark theme only swaps the variables (see index.css).
       colors: {
-        background: 'var(--background, #120e0c)',
-        foreground: 'var(--foreground, #f3ece7)',
-        surface: {
-          DEFAULT: 'var(--surface, #1c1714)',
-          muted: 'var(--surface-muted, #171310)',
-          card: 'var(--surface-card, #231d19)',
-          border: 'var(--surface-border, #2d2420)',
-          active: 'var(--surface-active, #352b25)',
-          hover: 'var(--surface-hover, #26201b)',
-        },
-        warm: {
-          50: '#fdf8f4',
-          100: '#faefe6',
-          200: '#f5decc',
-          300: '#ecc4a7',
-          400: '#dfa07b',
-          500: '#d97706',
-          600: '#b45309',
-          700: '#92400e',
-          800: '#78350f',
-          900: '#451a03',
-        },
-        mac: {
-          accent: 'var(--mac-accent, #d97706)',
-          accentHover: 'var(--mac-accent-hover, #b45309)',
-          accentLight: '#f59e0b',
-          success: '#22c55e',
-          warning: '#f59e0b',
-          danger: '#ef4444',
-          purple: '#c084fc',
-          cyan: '#38bdf8',
-          close: '#ff5f56',
-          minimize: '#ffbd2e',
-          maximize: '#27c93f',
-        },
-        border: 'var(--border, #2d2420)',
-        input: 'var(--input, #2d2420)',
-        ring: 'var(--ring, #d97706)',
+        white: v('--c-ink'),     // "white" = ink: white on dark, near-black on light. bg-white/5 is a soft tint either way.
+        black: v('--c-void'),    // "black" = paper
+        scrim: 'rgb(0 0 0 / <alpha-value>)', // modal backdrops stay dark in both themes
+        onaccent: '#ffffff',     // text on solid accent / danger buttons
+        main: v('--c-main'),
+        chrome: v('--c-chrome'),
+        side: v('--c-side'),
+        modal: v('--c-modal'),
+        pop: v('--c-pop'),
+        zinc: { 100: v('--c-z100'), 200: v('--c-z200'), 300: v('--c-z300'), 400: v('--c-z400'), 500: v('--c-z500'), 600: v('--c-z600'), 700: v('--c-z700') },
+        sky: { 200: v('--c-sky200'), 300: v('--c-sky300'), 400: v('--c-sky400') },
+        red: { 200: v('--c-red200'), 300: v('--c-red300'), 400: v('--c-red400') },
+        green: { 300: v('--c-green300'), 400: v('--c-green400') },
+        violet: { 300: v('--c-violet300') },
+        teal: { 300: v('--c-teal300') },
+        rose: { 300: v('--c-rose300') },
       },
       fontFamily: {
-        sans: [
-          '-apple-system',
-          'BlinkMacSystemFont',
-          '"SF Pro Hebrew"',
-          '"SF Pro Text"',
-          '"SF Pro Display"',
-          '"Heebo"',
-          '"Rubik"',
-          '"Assistant"',
-          '"Helvetica Neue"',
-          'Arial',
-          'sans-serif',
-        ],
-        mono: [
-          '"SF Mono"',
-          'Menlo',
-          'Monaco',
-          'Consolas',
-          'monospace',
-        ],
-      },
-      boxShadow: {
-        'warm': '0 4px 20px -2px rgba(18, 14, 12, 0.7), 0 0 0 1px rgba(217, 119, 6, 0.1)',
-        'popover': '0 16px 40px -4px rgba(0, 0, 0, 0.8), 0 0 0 1px rgba(255, 255, 255, 0.06)',
-      },
-      backdropBlur: {
-        'xs': '2px',
-        'subtle': '8px',
-        'glass': '16px',
+        sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"Segoe UI"', 'system-ui', '"Noto Sans Hebrew"', 'sans-serif'],
+        mono: ['"SF Mono"', 'Menlo', 'Consolas', 'monospace'],
       },
     },
   },

@@ -1,19 +1,28 @@
-import { app, BrowserWindow, ipcMain, shell, Menu, protocol, net, Notification, dialog } from 'electron';
+import { app, BrowserWindow, ipcMain, shell, Menu, protocol, net, nativeTheme, Notification, dialog } from 'electron';
 import path from 'path';
 import os from 'os';
 import fs from 'fs';
 import { execFile, exec, spawn } from 'child_process';
 import crypto from 'crypto';
+import https from 'https';
 import { pathToFileURL } from 'url';
+import { Readable } from 'stream';
 import { promisify } from 'util';
 const execAsync = promisify(exec);
+// File names are untrusted: every command that receives one goes through execFile (no shell).
+const execFileAsync = promisify(execFile);
+const psRun = (script: string, vars: Record<string, string>, timeout: number) =>
+  execFileAsync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout, env: { ...process.env, ...vars } });
 import { autoUpdater } from 'electron-updater';
 import { RcloneManager } from './rclone';
+import { cleanShareUrl } from './shareLink';
+import { FfmpegManager } from './ffmpeg';
 import type { TransferTask } from '../src/types';
 
 // MUST be called before app 'ready' event
 protocol.registerSchemesAsPrivileged([
   { scheme: 'local-resource', privileges: { bypassCSP: true, stream: true, supportFetchAPI: true } },
+  { scheme: 'reclone-stream', privileges: { bypassCSP: true, stream: true, supportFetchAPI: true } },
 ]);
 
 const systemPaths = [
@@ -36,6 +45,7 @@ process.env.PATH = `${systemPaths.join(':')}:${process.env.PATH || ''}`;
 
 let mainWindow: BrowserWindow | null = null;
 const rclone = new RcloneManager();
+const ffmpeg = new FfmpegManager(() => app.getPath('userData'), (u, d, p) => rclone.httpsGet(u, d, p), (l, m) => rclone.log(l, m));
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -45,7 +55,8 @@ function createWindow() {
     minHeight: 380,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 16 },
-    backgroundColor: '#00000000',
+    // macOS: fully see-through, the glass effect comes from the system. Other systems cannot do that, so they get a solid colour.
+    backgroundColor: process.platform === 'darwin' ? '#00000000' : (nativeTheme.shouldUseDarkColors ? '#0c0d10' : '#f6f6f8'),
     transparent: process.platform === 'darwin',
     vibrancy: process.platform === 'darwin' ? 'under-window' : undefined,
     visualEffectState: 'active',
@@ -58,20 +69,56 @@ function createWindow() {
     show: false,
   });
 
+  // the page handles pinch itself (picture and PDF zoom in the preview); the whole window must not zoom
+  mainWindow.webContents.setVisualZoomLevelLimits(1, 1).catch(() => {});
+
+  const logBacklog: any[] = [];
+  ipcMain.handle('rclone:get-log-backlog', () => logBacklog);
+  const progressLastSent = new Map<string, number>();
+  const progressPending = new Map<string, { timer: NodeJS.Timeout }>();
+
   // Wire up log, progress, and OAuth URL opener
   rclone.setCallbacks(
     (logEntry) => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('rclone:log', {
-          id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
-          timestamp: new Date().toLocaleTimeString(),
-          ...logEntry,
-        });
-      }
+      const entry = {
+        id: `log-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`,
+        timestamp: new Date().toLocaleTimeString(),
+        ...logEntry,
+      };
+      // keep the latest lines so the log drawer can show what happened before it was opened (e.g. at start-up)
+      logBacklog.push(entry);
+      if (logBacklog.length > 300) logBacklog.shift();
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('rclone:log', entry);
     },
     (progress: any) => {
       if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.webContents.send('rclone:transfer-progress', progress);
+        // Throttle "running" updates to ~10/s per task so fast transfers never flood the UI thread.
+        // Any other status (completed, failed, paused...) goes out immediately and cancels a pending update.
+        const id = String(progress.id);
+        const send = (p: any) => {
+          if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('rclone:transfer-progress', p);
+        };
+        const pending = progressPending.get(id);
+        if (progress.status === 'running') {
+          const now = Date.now();
+          if (now - (progressLastSent.get(id) || 0) >= 100) {
+            if (pending) { clearTimeout(pending.timer); progressPending.delete(id); }
+            progressLastSent.set(id, now);
+            send(progress);
+          } else {
+            if (pending) clearTimeout(pending.timer);
+            const timer = setTimeout(() => {
+              progressPending.delete(id);
+              progressLastSent.set(id, Date.now());
+              send(progress);
+            }, 100);
+            progressPending.set(id, { timer });
+          }
+        } else {
+          if (pending) { clearTimeout(pending.timer); progressPending.delete(id); }
+          progressLastSent.delete(id);
+          send(progress);
+        }
       }
       if (progress.status === 'completed') {
         if (Notification.isSupported()) {
@@ -215,25 +262,32 @@ ipcMain.handle('rclone:list-items', async (_event, { remote, path: dirPath, show
   return await rclone.listItems(remote, dirPath, showHidden);
 });
 
+ipcMain.handle('sync:preview', (_event, { id, srcRemote, srcPath, dstRemote, dstPath, mode, checksum, filters }) =>
+  rclone.previewSync(id, srcRemote, srcPath, dstRemote, dstPath, mode === 'mirror' || mode === 'move' ? mode : 'update', !!checksum, filters));
+ipcMain.handle('sync:preview-cancel', (_event, id: string) => { rclone.cancelSyncPreview(id); return true; });
+
+ipcMain.handle('search:start', (event, { id, remote, path: dirPath, term }: { id: string; remote: string; path: string; term: string }) => {
+  const send = (channel: string, payload: unknown) => { if (!event.sender.isDestroyed()) event.sender.send(channel, payload); };
+  rclone.searchFiles(id, remote, dirPath, term,
+    (items) => send('search:batch', { id, items }),
+    (info) => send('search:done', { id, ...info }));
+  return true;
+});
+ipcMain.handle('search:cancel', (_event, id: string) => { rclone.cancelSearch(id); return true; });
+
 ipcMain.handle('rclone:get-storage-usage', async (_event, remote: string) => {
   return await rclone.getStorageUsage(remote);
 });
 
-ipcMain.handle('rclone:get-share-link', async (_event, { remote, filePath }: { remote: string; filePath: string }) => {
+ipcMain.handle('rclone:get-share-link', async (_event, { remote, filePath, isDir }: { remote: string; filePath: string; isDir?: boolean }) => {
   if (!remote || rclone.isLocalRemote(remote)) return { success: false, error: 'Public links are only available for cloud remotes.' };
   if (!rclone.getRcloneInfo().rcloneDetected) return { success: false, error: 'Rclone is not available.' };
-  const cloudPath = `${remote}:${rclone.cleanCloudPath(filePath)}`;
-  return new Promise((resolve) => {
-    execFile(rclone.getRclonePath(), ['link', cloudPath], { timeout: 30000 }, (err, stdout, stderr) => {
-      const url = String(stdout || '').split(/\r?\n/).map((line) => line.trim()).find((line) => /^https?:\/\/\S+$/i.test(line));
-      if (err || !url || !/^https?:\/\//i.test(url)) {
-        resolve({ success: false, error: String(stderr || err?.message || 'Could not create a public link.').trim() });
-      } else {
-        const cleanUrl = url.split('?')[0];
-        resolve({ success: true, url: cleanUrl });
-      }
-    });
-  });
+  try {
+    const url = await rclone.publicLink(remote, filePath);
+    return { success: true, url: cleanShareUrl(url, typeof isDir === 'boolean' ? isDir : undefined) }; // removes only Google's ?usp=... tracking, never other parameters
+  } catch (e: any) {
+    return { success: false, error: String(e?.stderr || e?.message || 'Could not create a public link.').trim() };
+  }
 });
 
 
@@ -277,6 +331,29 @@ ipcMain.handle('rclone:delete-remote', async (_event, name: string) => {
   return await rclone.deleteRemote(name);
 });
 
+ipcMain.handle('rclone:update-remote-key', async (_event, { name, clientId, clientSecret }: { name: string; clientId: string; clientSecret: string }) => {
+  return await rclone.updateRemoteKey(name, clientId, clientSecret);
+});
+
+// Asks Google whether a Client ID exists (no secret needed). A known ID is sent on to the sign-in page, an unknown one to an error page.
+ipcMain.handle('google:check-client-id', async (_event, clientId: string): Promise<{ ok: boolean; reason?: 'format' | 'unknown' | 'network' }> => {
+  const id = String(clientId || '').trim();
+  if (!/^[0-9A-Za-z._-]{10,200}\.apps\.googleusercontent\.com$/.test(id)) return { ok: false, reason: 'format' };
+  const url = `https://accounts.google.com/o/oauth2/auth?client_id=${encodeURIComponent(id)}&redirect_uri=${encodeURIComponent('http://127.0.0.1:53682/')}&response_type=code&scope=${encodeURIComponent('https://www.googleapis.com/auth/drive')}&state=reclone-check`;
+  return await new Promise((resolve) => {
+    const req = https.get(url, { timeout: 15000 }, (res) => {
+      const loc = String(res.headers.location || '');
+      res.resume();
+      if (loc.includes('/signin/oauth/error') || /invalid_client|OAuth%20client|oauth%2Ferror/i.test(loc)) resolve({ ok: false, reason: 'unknown' });
+      else if (res.statusCode && res.statusCode >= 300 && res.statusCode < 400) resolve({ ok: true });
+      else if (res.statusCode === 400) resolve({ ok: false, reason: 'unknown' });
+      else resolve({ ok: true });
+    });
+    req.on('timeout', () => { req.destroy(); resolve({ ok: false, reason: 'network' }); });
+    req.on('error', () => resolve({ ok: false, reason: 'network' }));
+  });
+});
+
 ipcMain.handle('rclone:read-config', async () => {
   return await rclone.readConfigContent();
 });
@@ -287,6 +364,25 @@ ipcMain.handle('rclone:write-config', async (_event, content: string) => {
 
 ipcMain.handle('rclone:install-homebrew', async () => {
   return await rclone.installViaHomebrew();
+});
+
+ipcMain.handle('ffmpeg:status', () => ffmpeg.status());
+ipcMain.handle('ffmpeg:install', async (event) => {
+  let lastKey = '';
+  return ffmpeg.install((p) => {
+    const key = `${p.stage}:${p.percent}`;
+    if (key === lastKey || event.sender.isDestroyed()) return;
+    lastKey = key; event.sender.send('ffmpeg:install-progress', p);
+  });
+});
+
+ipcMain.handle('rclone:install-download', async (event) => {
+  let lastKey = '';
+  return await rclone.installRclone((p) => {
+    const key = `${p.stage}:${p.percent}`; // one message per visible change, not one per network chunk
+    if (key === lastKey || event.sender.isDestroyed()) return;
+    lastKey = key; event.sender.send('rclone:install-progress', p);
+  });
 });
 
 ipcMain.handle('rclone:install-windows', async () => {
@@ -368,58 +464,114 @@ function resolveLocalPath(filePath: string, remote?: string): string {
   return rclone.sanitizeLocalPath(cleaned);
 }
 
-// --- MEDIA CONVERSION (ffmpeg) ---
-ipcMain.handle('media:convert', async (_event, { inputPath, outputPath, preset, remote: rem }: { inputPath: string; outputPath: string; preset: 'mp4' | 'mp3' | 'web'; remote?: string }) => {
-  const inAbs = resolveLocalPath(inputPath, rem);
-  const outAbs = resolveLocalPath(outputPath, rem);
-  const presets: Record<string, string[]> = {
-    mp4: ['-i', inAbs, '-c:v', 'libx264', '-preset', 'fast', '-crf', '22', '-c:a', 'aac', '-b:a', '192k', '-y', outAbs],
-    mp3: ['-i', inAbs, '-vn', '-acodec', 'libmp3lame', '-b:a', '192k', '-y', outAbs],
-    web: ['-i', inAbs, '-c:v', 'libx264', '-preset', 'medium', '-crf', '28', '-vf', 'scale=-2:720', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-y', outAbs],
-  };
-  const args = presets[preset];
-  if (!args) return { success: false, error: 'Unknown preset' };
+/** One readable line for a failed command: rclone's own last error line instead of "Command failed: /long/path ...". */
+function friendlyExecError(e: any): string {
+  const lines = String(e?.stderr || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const bad = [...lines].reverse().find((l) => /error|failed|denied|quota|not found|no space|forbidden|exceeded/i.test(l)) || lines[lines.length - 1];
+  const msg = bad ? bad.replace(/^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d\s+/, '') : String(e?.message || e).split('\n')[0];
+  return msg.slice(0, 300);
+}
+/** Write the whole error to the log drawer, so the real reason can be read there. */
+function logToolError(label: string, e: any) {
+  const tail = String(e?.stderr || e?.message || e).trim().split(/\r?\n/).slice(-6).join(' | ').slice(0, 900);
+  rclone.log('error', `${label}: ${tail}`);
+}
+
+// --- MEDIA + IMAGE CONVERSION (ffmpeg, sips) - local files and cloud files ---
+const MEDIA_PRESETS = (inAbs: string, outAbs: string): Record<string, string[]> => ({
+  mp4: ['-i', inAbs, '-c:v', 'libx264', '-preset', 'fast', '-crf', '22', '-c:a', 'aac', '-b:a', '192k', '-y', outAbs],
+  mp3: ['-i', inAbs, '-vn', '-acodec', 'libmp3lame', '-b:a', '192k', '-y', outAbs],
+  web: ['-i', inAbs, '-c:v', 'libx264', '-preset', 'medium', '-crf', '28', '-vf', 'scale=-2:720', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', '-y', outAbs],
+});
+
+const FFMPEG_MISSING = 'ffmpeg-missing';
+const asConversionError = (e: any, tool: string) => {
+  logToolError('המרה נכשלה', e);
+  return e?.code === 'ENOENT' && tool === 'ffmpeg' ? FFMPEG_MISSING : friendlyExecError(e);
+};
+
+async function runMediaConvert(inAbs: string, outAbs: string, preset: string): Promise<void> {
+  const args = MEDIA_PRESETS(inAbs, outAbs)[preset];
+  if (!args) throw new Error('Unknown preset');
+  await execFileAsync(ffmpeg.path(), args, { timeout: 600000 });
+}
+
+async function runImageConvert(inAbs: string, outAbs: string, fmt: 'jpeg' | 'png'): Promise<void> {
+  if (process.platform === 'darwin') {
+    await execFileAsync('/usr/bin/sips', ['-s', 'format', fmt, inAbs, '--out', outAbs], { timeout: 120000 });
+  } else {
+    await execFileAsync(ffmpeg.path(), ['-y', '-i', inAbs, outAbs], { timeout: 120000 });
+  }
+}
+
+/**
+ * Cloud file: download to a private temp folder, convert there, upload the result next to the original, clean up.
+ * Temp file names are plain ASCII, so odd characters in the real name can never reach a command.
+ */
+async function convertCloudFile(
+  rem: string,
+  cloudIn: string,
+  cloudOut: string,
+  convert: (localIn: string, localOut: string) => Promise<void>,
+  outExt: string,
+): Promise<void> {
+  const rclonePath = rclone.getRcloneInfo().rclonePath || 'rclone';
+  const tmp = fs.mkdtempSync(path.join(app.getPath('temp'), 'reclone-convert-'));
   try {
-    const ffmpegBin = findExecutable('ffmpeg');
-    await new Promise<void>((resolve, reject) => {
-      execFile(ffmpegBin, args, { timeout: 600000 }, (err) => {
-        if (err) reject(err); else resolve();
-      });
-    });
+    const src = rclone.cleanCloudPath(cloudIn);
+    const dst = rclone.cleanCloudPath(cloudOut);
+    const localIn = path.join(tmp, 'input' + path.extname(src));
+    const localOut = path.join(tmp, 'output' + outExt);
+    await execFileAsync(rclonePath, ['copyto', `${rem}:${src}`, localIn], { env: process.env, timeout: 900000 });
+    await convert(localIn, localOut);
+    await execFileAsync(rclonePath, ['copyto', localOut, `${rem}:${dst}`], { env: process.env, timeout: 900000 });
+  } finally {
+    try { fs.rmSync(tmp, { recursive: true, force: true }); } catch { /* best effort */ }
+  }
+}
+
+ipcMain.handle('media:convert', async (_event, { inputPath, outputPath, preset, remote: rem }: { inputPath: string; outputPath: string; preset: 'mp4' | 'mp3' | 'web'; remote?: string }) => {
+  if (!MEDIA_PRESETS('', '')[preset]) return { success: false, error: 'Unknown preset' };
+  try {
+    if (!rem || rclone.isLocalRemote(rem)) {
+      await runMediaConvert(resolveLocalPath(inputPath, rem), resolveLocalPath(outputPath, rem), preset);
+    } else {
+      await convertCloudFile(rem, inputPath, outputPath, (i, o) => runMediaConvert(i, o, preset), preset === 'mp3' ? '.mp3' : '.mp4');
+    }
+    if (Notification.isSupported()) new Notification({ title: 'המרת מדיה הושלמה!', body: path.basename(outputPath) }).show();
     return { success: true };
   } catch (e: any) {
-    return { success: false, error: e.message || String(e) };
+    return { success: false, error: asConversionError(e, 'ffmpeg') };
   }
 });
 
-// --- IMAGE CONVERSION (sips on macOS) ---
 ipcMain.handle('image:convert', async (_event, { inputPath, targetFormat, remote: rem }: { inputPath: string; targetFormat: 'jpeg' | 'png'; remote?: string }) => {
-  const inAbs = resolveLocalPath(inputPath, rem);
+  if (targetFormat !== 'jpeg' && targetFormat !== 'png') return { success: false, error: 'Unknown format' };
   const outExt = targetFormat === 'jpeg' ? '.jpg' : '.png';
-  let outAbs = inAbs.replace(/\.[^.]+$/, '') + outExt;
-  if (outAbs === inAbs) {
-    outAbs = inAbs.replace(/\.[^.]+$/, '') + `_converted${outExt}`;
-  }
   try {
-    if (process.platform === 'darwin') {
-      await execAsync(`/usr/bin/sips -s format ${targetFormat} "${inAbs}" --out "${outAbs}"`, { timeout: 60000 });
-    } else {
-      await execAsync(`ffmpeg -y -i "${inAbs}" "${outAbs}"`, { timeout: 60000 });
+    if (!rem || rclone.isLocalRemote(rem)) {
+      const inAbs = resolveLocalPath(inputPath, rem);
+      let outAbs = inAbs.replace(/\.[^.\\/]+$/, '') + outExt;
+      if (outAbs === inAbs) outAbs = inAbs.replace(/\.[^.\\/]+$/, '') + `_converted${outExt}`;
+      await runImageConvert(inAbs, outAbs, targetFormat);
+      if (Notification.isSupported()) new Notification({ title: 'המרת תמונה הושלמה!', body: path.basename(outAbs) }).show();
+      return { success: true, outputPath: outAbs };
     }
-    if (Notification.isSupported()) {
-      new Notification({
-        title: 'המרת תמונה הושלמה!',
-        body: path.basename(outAbs),
-      }).show();
-    }
-    return { success: true, outputPath: outAbs };
+    // cloud: the converted picture is uploaded next to the original
+    const src = rclone.cleanCloudPath(inputPath);
+    let dst = src.replace(/\.[^./]+$/, '') + outExt;
+    if (dst === src) dst = src.replace(/\.[^./]+$/, '') + `_converted${outExt}`;
+    await convertCloudFile(rem, src, dst, (i, o) => runImageConvert(i, o, targetFormat), outExt);
+    if (Notification.isSupported()) new Notification({ title: 'המרת תמונה בענן הושלמה!', body: path.basename(dst) }).show();
+    return { success: true, outputPath: dst };
   } catch (e: any) {
-    return { success: false, error: e.message || String(e) };
+    return { success: false, error: asConversionError(e, process.platform === 'darwin' ? 'sips' : 'ffmpeg') };
   }
 });
 
 // --- ARCHIVE COMPRESSION (zip) - supports local + remote cloud storages ---
 ipcMain.handle('archive:compress', async (_event, { sourcePath, outputPath, remote: rem }: { sourcePath: string; outputPath: string; remote?: string }) => {
+  let tmpToClean = '';
   const isLocal = !rem || rem === 'Local Mac' || rem === 'Local PC' || rem === 'local' || rem === '' || rem.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(rem);
   try {
     if (isLocal) {
@@ -427,11 +579,11 @@ ipcMain.handle('archive:compress', async (_event, { sourcePath, outputPath, remo
       const srcAbs = resolveLocalPath(sourcePath, rem);
       const outAbs = resolveLocalPath(outputPath, rem);
       if (process.platform === 'win32') {
-        await execAsync(`powershell -Command "Compress-Archive -Path '${srcAbs.replace(/'/g, "''")}' -DestinationPath '${outAbs.replace(/'/g, "''")}' -Force"`, { timeout: 300000 });
+        await psRun('Compress-Archive -LiteralPath $env:RC_SRC -DestinationPath $env:RC_DST -Force', { RC_SRC: srcAbs, RC_DST: outAbs }, 300000);
       } else {
         const basename = path.basename(srcAbs);
         const parentDir = path.dirname(srcAbs);
-        await execAsync(`cd "${parentDir}" && zip -r -q "${outAbs}" "${basename}"`, { timeout: 300000 });
+        await execFileAsync('zip', ['-r', '-q', outAbs, basename], { cwd: parentDir, timeout: 300000 });
       }
       if (Notification.isSupported()) {
         new Notification({ title: 'דחיסת ארכיון הושלמה!', body: path.basename(outAbs) }).show();
@@ -442,25 +594,41 @@ ipcMain.handle('archive:compress', async (_event, { sourcePath, outputPath, remo
       const rclonePath = rclone.getRcloneInfo().rclonePath || 'rclone';
       const folderName = path.basename(sourcePath.replace(/\/+$/, '')) || 'archive';
       const tmpDir = path.join(app.getPath('temp'), `reclone-zip-${Date.now()}`);
+      tmpToClean = tmpDir;
       const downloadDir = path.join(tmpDir, folderName);
       const zipPath = path.join(tmpDir, `${folderName}.zip`);
 
-      fs.mkdirSync(downloadDir, { recursive: true });
+      fs.mkdirSync(tmpDir, { recursive: true });
       const cleanSrc = sourcePath.replace(/\\/g, '/').replace(/^\/+/, '');
       const cleanOut = outputPath.replace(/\\/g, '/').replace(/^\/+/, '');
 
-      // Download source folder/file from cloud remote to temporary workspace
-      await execAsync(`"${rclonePath}" copy "${rem}:${cleanSrc}" "${downloadDir}" --fast-list`, { env: process.env, timeout: 600000 });
+      // A folder is zipped as a folder; a single file is zipped as just that file (no extra folder around it).
+      let isDirSource = true;
+      try {
+        const { stdout } = await execFileAsync(rclonePath, ['lsjson', '--stat', `${rem}:${cleanSrc}`], { env: process.env, timeout: 120000 });
+        isDirSource = !!JSON.parse(stdout).IsDir;
+      } catch { /* cannot tell (e.g. the top folder): treat it as a folder */ }
 
-      // Create compressed zip archive
-      if (process.platform === 'win32') {
-        await execAsync(`powershell -Command "Compress-Archive -Path '${downloadDir.replace(/'/g, "''")}' -DestinationPath '${zipPath.replace(/'/g, "''")}' -Force"`, { timeout: 300000 });
+      if (isDirSource) {
+        fs.mkdirSync(downloadDir, { recursive: true });
+        await execFileAsync(rclonePath, ['copy', `${rem}:${cleanSrc}`, downloadDir], { env: process.env, timeout: 600000 });
+        if (process.platform === 'win32') {
+          await psRun('Compress-Archive -LiteralPath $env:RC_SRC -DestinationPath $env:RC_DST -Force', { RC_SRC: downloadDir, RC_DST: zipPath }, 300000);
+        } else {
+          await execFileAsync('zip', ['-r', '-q', zipPath, folderName], { cwd: tmpDir, timeout: 300000 });
+        }
       } else {
-        await execAsync(`cd "${tmpDir}" && zip -r -q "${zipPath}" "${folderName}"`, { timeout: 300000 });
+        const localFile = path.join(tmpDir, folderName);
+        await execFileAsync(rclonePath, ['copyto', `${rem}:${cleanSrc}`, localFile], { env: process.env, timeout: 600000 });
+        if (process.platform === 'win32') {
+          await psRun('Compress-Archive -LiteralPath $env:RC_SRC -DestinationPath $env:RC_DST -Force', { RC_SRC: localFile, RC_DST: zipPath }, 300000);
+        } else {
+          await execFileAsync('zip', ['-q', zipPath, folderName], { cwd: tmpDir, timeout: 300000 });
+        }
       }
 
       // Upload zip archive directly back to the cloud remote
-      await execAsync(`"${rclonePath}" copyto "${zipPath}" "${rem}:${cleanOut}"`, { env: process.env, timeout: 600000 });
+      await execFileAsync(rclonePath, ['copyto', zipPath, `${rem}:${cleanOut}`], { env: process.env, timeout: 600000 });
 
       // Clean up temp workspace
       try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
@@ -471,12 +639,16 @@ ipcMain.handle('archive:compress', async (_event, { sourcePath, outputPath, remo
       return { success: true };
     }
   } catch (e: any) {
-    return { success: false, error: e.message || String(e) };
+    logToolError('דחיסה נכשלה', e);
+    return { success: false, error: friendlyExecError(e) };
+  } finally {
+    if (tmpToClean) { try { fs.rmSync(tmpToClean, { recursive: true, force: true }); } catch { /* best effort */ } }
   }
 });
 
 // --- ARCHIVE EXTRACTION (supports local + remote cloud storages) ---
 ipcMain.handle('archive:extract', async (_event, { archivePath, destDir, remote: rem }: { archivePath: string; destDir: string; remote?: string }) => {
+  let tmpToClean = '';
   const isLocal = !rem || rem === 'Local Mac' || rem === 'Local PC' || rem === 'local' || rem === '' || rem.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(rem);
   try {
     if (isLocal) {
@@ -489,16 +661,16 @@ ipcMain.handle('archive:extract', async (_event, { archivePath, destDir, remote:
       }
       if (ext === '.zip') {
         if (process.platform === 'win32') {
-          await execAsync(`powershell -Command "Expand-Archive -Path '${arcAbs.replace(/'/g, "''")}' -DestinationPath '${dstAbs.replace(/'/g, "''")}' -Force"`, { timeout: 300000 });
+          await psRun('Expand-Archive -LiteralPath $env:RC_SRC -DestinationPath $env:RC_DST -Force', { RC_SRC: arcAbs, RC_DST: dstAbs }, 300000);
         } else {
-          await execAsync(`unzip -o -q "${arcAbs}" -d "${dstAbs}"`, { timeout: 300000 });
+          await execFileAsync('unzip', ['-o', '-q', arcAbs, '-d', dstAbs], { timeout: 300000 });
         }
       } else if (ext === '.7z') {
-        await execAsync(`7z x "${arcAbs}" -o"${dstAbs}" -y`, { timeout: 300000 });
+        await execFileAsync('7z', ['x', arcAbs, `-o${dstAbs}`, '-y'], { timeout: 300000 });
       } else if (ext === '.rar') {
-        await execAsync(`unrar x "${arcAbs}" "${dstAbs}/" -y`, { timeout: 300000 });
+        await execFileAsync('unrar', ['x', arcAbs, dstAbs + path.sep, '-y'], { timeout: 300000 });
       } else if (ext === '.tar' || arcAbs.endsWith('.tar.gz') || ext === '.tgz') {
-        await execAsync(`tar -xf "${arcAbs}" -C "${dstAbs}"`, { timeout: 300000 });
+        await execFileAsync('tar', ['-xf', arcAbs, '-C', dstAbs], { timeout: 300000 });
       } else {
         return { success: false, error: `Unsupported archive format: ${ext}` };
       }
@@ -513,6 +685,7 @@ ipcMain.handle('archive:extract', async (_event, { archivePath, destDir, remote:
       // Cloud extraction: download archive to temp, extract, upload back to remote
       const rclonePath = rclone.getRcloneInfo().rclonePath || 'rclone';
       const tmpDir = path.join(app.getPath('temp'), `reclone-extract-${Date.now()}`);
+      tmpToClean = tmpDir;
       const cleanArc = archivePath.replace(/\\/g, '/').replace(/^\/+/, '');
       const cleanDst = destDir.replace(/\\/g, '/').replace(/^\/+/, '');
       const arcFile = path.join(tmpDir, path.basename(cleanArc));
@@ -521,21 +694,21 @@ ipcMain.handle('archive:extract', async (_event, { archivePath, destDir, remote:
       fs.mkdirSync(extractedDir, { recursive: true });
 
       // Download archive from cloud
-      await execAsync(`"${rclonePath}" copyto "${rem}:${cleanArc}" "${arcFile}"`, { env: process.env, timeout: 600000 });
+      await execFileAsync(rclonePath, ['copyto', `${rem}:${cleanArc}`, arcFile], { env: process.env, timeout: 600000 });
 
       const ext = path.extname(arcFile).toLowerCase();
       if (ext === '.zip') {
         if (process.platform === 'win32') {
-          await execAsync(`powershell -Command "Expand-Archive -Path '${arcFile.replace(/'/g, "''")}' -DestinationPath '${extractedDir.replace(/'/g, "''")}' -Force"`, { timeout: 300000 });
+          await psRun('Expand-Archive -LiteralPath $env:RC_SRC -DestinationPath $env:RC_DST -Force', { RC_SRC: arcFile, RC_DST: extractedDir }, 300000);
         } else {
-          await execAsync(`unzip -o -q "${arcFile}" -d "${extractedDir}"`, { timeout: 300000 });
+          await execFileAsync('unzip', ['-o', '-q', arcFile, '-d', extractedDir], { timeout: 300000 });
         }
       } else {
-        await execAsync(`tar -xf "${arcFile}" -C "${extractedDir}"`, { timeout: 300000 });
+        await execFileAsync('tar', ['-xf', arcFile, '-C', extractedDir], { timeout: 300000 });
       }
 
       // Upload extracted content to cloud remote destination
-      await execAsync(`"${rclonePath}" copy "${extractedDir}" "${rem}:${cleanDst}" --fast-list`, { env: process.env, timeout: 600000 });
+      await execFileAsync(rclonePath, ['copy', extractedDir, `${rem}:${cleanDst}`], { env: process.env, timeout: 600000 });
 
       try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
 
@@ -548,7 +721,10 @@ ipcMain.handle('archive:extract', async (_event, { archivePath, destDir, remote:
       return { success: true };
     }
   } catch (e: any) {
-    return { success: false, error: e.message || String(e) };
+    logToolError('חילוץ נכשל', e);
+    return { success: false, error: friendlyExecError(e) };
+  } finally {
+    if (tmpToClean) { try { fs.rmSync(tmpToClean, { recursive: true, force: true }); } catch { /* best effort */ } }
   }
 });
 
@@ -699,11 +875,14 @@ ipcMain.handle('file:find-duplicates', async (_event, { dirPath, remote: rem }: 
         const hashMap = new Map<string, string[]>();
         for (const f of files) {
           try {
-            const buf = Buffer.alloc(Math.min(size, 1024 * 1024));
-            const fd = fs.openSync(f, 'r');
-            fs.readSync(fd, buf, 0, buf.length, 0);
-            fs.closeSync(fd);
-            const h = crypto.createHash('md5').update(buf).digest('hex');
+            // Hash the WHOLE file (not just the first MB): the result is used to decide what can be deleted.
+            const h = await new Promise<string>((resolve, reject) => {
+              const hash = crypto.createHash('sha256');
+              const stream = fs.createReadStream(f);
+              stream.on('data', (d) => hash.update(d));
+              stream.on('end', () => resolve(hash.digest('hex')));
+              stream.on('error', reject);
+            });
             const hList = hashMap.get(h) || [];
             hList.push(f);
             hashMap.set(h, hList);
@@ -775,12 +954,12 @@ ipcMain.handle('rclone:get-thumbnail-url', async (_event, { remote, filePath, fi
         }
 
         // Try ffmpeg poster frame extraction (try 1s, fallback to 0s)
-        let ok = await runCommandAsync('ffmpeg', [
+        let ok = await runCommandAsync(ffmpeg.path(), [
           '-y', '-ss', '00:00:01', '-i', absPath, '-vframes', '1', '-vf', 'scale=320:-1', '-update', '1', cachedJpg
         ]);
 
         if (!ok) {
-          ok = await runCommandAsync('ffmpeg', [
+          ok = await runCommandAsync(ffmpeg.path(), [
             '-y', '-ss', '00:00:00', '-i', absPath, '-vframes', '1', '-vf', 'scale=320:-1', '-update', '1', cachedJpg
           ]);
         }
@@ -877,7 +1056,7 @@ ipcMain.handle('rclone:get-thumbnail-url', async (_event, { remote, filePath, fi
       if (!targetId && remote && filePath) {
         try {
           const rclonePath = rclone.getRcloneInfo().rclonePath || 'rclone';
-          const { stdout } = await execAsync(`"${rclonePath}" lsjson "${remote}:${filePath}"`, { env: process.env });
+          const { stdout } = await execFileAsync(rclonePath, ['lsjson', `${remote}:${filePath}`], { env: process.env });
           const items = JSON.parse(stdout);
           if (items && items[0]?.ID) targetId = items[0].ID.split('\t')[0].trim();
         } catch {}
@@ -921,6 +1100,78 @@ ipcMain.handle('rclone:get-thumbnail-url', async (_event, { remote, filePath, fi
 
   return null;
 });
+// --- QUICK PREVIEW (Space) ---
+const MIME: Record<string, string> = {
+  '.mp4': 'video/mp4', '.m4v': 'video/mp4', '.mov': 'video/quicktime', '.webm': 'video/webm', '.mkv': 'video/x-matroska', '.ogv': 'video/ogg',
+  '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.wav': 'audio/wav', '.flac': 'audio/flac', '.ogg': 'audio/ogg', '.opus': 'audio/ogg',
+  '.pdf': 'application/pdf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+};
+function mimeOf(p: string) { return MIME[path.extname(p).toLowerCase()] || 'application/octet-stream'; }
+
+const PREVIEW_DIR = path.join(os.tmpdir(), 'reclone-preview');
+const PV = {
+  image: new Set(['.png', '.jpg', '.jpeg', '.gif', '.webp', '.svg', '.bmp', '.ico', '.avif']),
+  convert: new Set(['.heic', '.heif', '.tif', '.tiff', '.cr2', '.cr3', '.nef', '.arw', '.dng', '.raf', '.orf', '.rw2', '.psd']),
+  video: new Set(['.mp4', '.m4v', '.mov', '.webm', '.mkv', '.ogv']),
+  audio: new Set(['.mp3', '.m4a', '.aac', '.wav', '.flac', '.ogg', '.opus']),
+  pdf: new Set(['.pdf']),
+  text: new Set(['.txt', '.md', '.json', '.csv', '.tsv', '.log', '.xml', '.yaml', '.yml', '.ini', '.conf', '.cfg', '.js', '.jsx', '.ts', '.tsx', '.py', '.go', '.rs', '.html', '.css', '.sh', '.java', '.c', '.cpp', '.h', '.swift', '.php', '.rb', '.sql', '.srt', '.vtt', '.env.example']),
+};
+/** Biggest file copied from the cloud just to look at it. Bigger ones are offered as "open" instead. */
+const CLOUD_PREVIEW_MAX = { image: 60e6, convert: 120e6, video: 400e6, audio: 120e6, pdf: 80e6, text: 4e6 } as const;
+type PreviewKind = keyof typeof CLOUD_PREVIEW_MAX;
+const kindOfExt = (ext: string): PreviewKind | null => (Object.keys(PV) as PreviewKind[]).find((k) => PV[k].has(ext)) ?? null;
+const resUrl = (p: string) => `local-resource://${encodeURIComponent(p)}`;
+
+ipcMain.handle('preview:get', async (_event, { remote, filePath, size }: { remote: string; filePath: string; size?: number }) => {
+  const ext = path.extname(filePath).toLowerCase();
+  const kind = kindOfExt(ext);
+  if (!kind) return { kind: 'none' as const };
+  const isLocal = remote === 'Local Mac' || remote.startsWith('/') || /^[a-zA-Z]:[\\/]/.test(remote) || ['local', 'Local PC', 'Local Disk', ''].includes(remote);
+  let abs: string;
+  try {
+    await fs.promises.mkdir(PREVIEW_DIR, { recursive: true });
+    if (isLocal) {
+      abs = path.isAbsolute(filePath) ? filePath : path.join(os.homedir(), filePath);
+    } else {
+      // video, sound, PDF and pictures are streamed (playback starts at once, any size); the rest is copied first
+      if (kind === 'video' || kind === 'audio' || kind === 'pdf' || kind === 'image') {
+        const target = await rclone.streamTarget(remote, filePath);
+        if (target) return { kind, url: `reclone-stream://file/?r=${encodeURIComponent(remote)}&p=${encodeURIComponent(filePath)}` };
+      }
+      if ((size ?? 0) > CLOUD_PREVIEW_MAX[kind]) return { kind, tooBig: true };
+      const key = crypto.createHash('md5').update(`${remote}:${filePath}:${size ?? ''}`).digest('hex');
+      abs = path.join(PREVIEW_DIR, `${key}${ext}`);
+      if (!fs.existsSync(abs)) {
+        const rclonePath = rclone.getRcloneInfo().rclonePath || 'rclone';
+        const part = `${abs}.part`;
+        await execFileAsync(rclonePath, ['copyto', `${remote}:${filePath}`, part], { env: process.env, maxBuffer: 1 << 20 });
+        await fs.promises.rename(part, abs);
+      }
+    }
+    if (kind === 'text') {
+      const fh = await fs.promises.open(abs, 'r');
+      try {
+        const buf = Buffer.alloc(256 * 1024);
+        const { bytesRead } = await fh.read(buf, 0, buf.length, 0);
+        const st = await fh.stat();
+        return { kind, text: buf.subarray(0, bytesRead).toString('utf8'), truncated: st.size > bytesRead };
+      } finally { await fh.close(); }
+    }
+    if (kind === 'convert') {
+      // camera RAW, HEIC, TIFF, PSD: a JPEG made by the system (macOS sips), cached by path and date
+      if (process.platform !== 'darwin') return { kind, unsupported: true };
+      const st = await fs.promises.stat(abs);
+      const out = path.join(PREVIEW_DIR, crypto.createHash('md5').update(`${abs}:${st.mtimeMs}`).digest('hex') + '.jpg');
+      if (!fs.existsSync(out)) await execFileAsync('/usr/bin/sips', ['-s', 'format', 'jpeg', '-Z', '2400', abs, '--out', out]);
+      return { kind: 'image' as const, url: resUrl(out) };
+    }
+    return { kind, url: resUrl(abs) };
+  } catch (err: any) {
+    return { kind, error: friendlyExecError(err) };
+  }
+});
+
 // --- AUTO-UPDATE via electron-updater ---
 function setupAutoUpdater() {
   try {
@@ -1157,8 +1408,20 @@ ipcMain.handle('dialog:pick-folder-for-upload', async () => {
 app.whenReady().then(async () => {
   try {
     rclone.setUserDataPath(app.getPath('userData'));
-    await rclone.detectRclonePath(undefined, process.platform === 'win32');
+    await rclone.detectRclonePath(); // a missing Rclone is offered for download by the window, never installed silently
   } catch {}
+  rclone.startEngine(); // warm up the background engine so the first folder opens fast
+
+  // temp folders of zip / extract / convert jobs that were interrupted (app closed in the middle): remove the old ones
+  try {
+    const tmpRoot = app.getPath('temp');
+    for (const name of fs.readdirSync(tmpRoot)) {
+      if (!/^reclone-(zip|extract|convert)-/.test(name)) continue;
+      const full = path.join(tmpRoot, name);
+      if (Date.now() - fs.statSync(full).mtimeMs > 24 * 3600 * 1000) fs.rmSync(full, { recursive: true, force: true });
+    }
+  } catch { /* cleaning is best effort */ }
+  try { fs.rmSync(PREVIEW_DIR, { recursive: true, force: true }); } catch { /* left from a crash */ }
 
   // Initialize auto-updater (electron-updater)
   setupAutoUpdater();
@@ -1182,14 +1445,68 @@ app.whenReady().then(async () => {
   }, 4 * 60 * 60 * 1000);
 
   // Register protocol handler for local file access with safe URL conversion
-  protocol.handle('local-resource', (request) => {
+  // Cloud files read through the engine (rclone rcd --rc-serve). The password is added here, it never reaches the page.
+  protocol.handle('reclone-stream', async (request) => {
+    try {
+      const u = new URL(request.url);
+      const remote = u.searchParams.get('r') || ''; const filePath = u.searchParams.get('p') || '';
+      const target = await rclone.streamTarget(remote, filePath);
+      if (!target) return new Response(null, { status: 503 });
+      const headers: Record<string, string> = { Authorization: target.authorization };
+      const range = request.headers.get('range');
+      if (range) headers.Range = range;
+      const res = await net.fetch(target.url, { headers });
+      const out = new Headers(res.headers);
+      if (!out.get('content-type') || out.get('content-type') === 'application/octet-stream') out.set('Content-Type', mimeOf(filePath));
+      out.set('Accept-Ranges', 'bytes');
+      return new Response(res.body, { status: res.status, headers: out });
+    } catch {
+      return new Response(null, { status: 502 });
+    }
+  });
+
+  // Serves local files to the window. Byte ranges are answered so videos can be scrubbed (seeking) in the preview.
+  protocol.handle('local-resource', async (request) => {
     const raw = request.url.replace('local-resource://', '');
     const filePath = decodeURIComponent(raw);
-    return net.fetch(pathToFileURL(filePath).toString());
+    const range = request.headers.get('range');
+    if (!range) return net.fetch(pathToFileURL(filePath).toString());
+    try {
+      const { size } = await fs.promises.stat(filePath);
+      const m = /bytes=(\d*)-(\d*)/.exec(range);
+      let start = m && m[1] ? Number(m[1]) : 0;
+      let end = m && m[2] ? Number(m[2]) : size - 1;
+      if (m && !m[1] && m[2]) { start = Math.max(0, size - Number(m[2])); end = size - 1; } // "bytes=-500": the last 500 bytes
+      end = Math.min(end, size - 1);
+      if (start > end || start >= size) return new Response(null, { status: 416, headers: { 'Content-Range': `bytes */${size}` } });
+      const body = Readable.toWeb(fs.createReadStream(filePath, { start, end })) as unknown as ReadableStream;
+      return new Response(body, {
+        status: 206,
+        headers: {
+          'Content-Type': mimeOf(filePath), 'Accept-Ranges': 'bytes',
+          'Content-Length': String(end - start + 1), 'Content-Range': `bytes ${start}-${end}/${size}`,
+        },
+      });
+    } catch {
+      return new Response(null, { status: 404 });
+    }
   });
 
   createWindow();
 });
+
+app.on('before-quit', () => {
+  rclone.stopEngine();
+  try { fs.rmSync(PREVIEW_DIR, { recursive: true, force: true }); } catch { /* cloud files copied only to be looked at */ }
+});
+
+ipcMain.handle('theme:set', (_event, mode: 'dark' | 'light' | 'auto') => {
+  // makes the macOS glass and the window frame follow the chosen look
+  nativeTheme.themeSource = mode === 'auto' ? 'system' : mode === 'light' ? 'light' : 'dark';
+  return true;
+});
+
+ipcMain.handle('engine:set-enabled', (_event, on: boolean) => { rclone.setEngineEnabled(!!on); return true; });
 
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {

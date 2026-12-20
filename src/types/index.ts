@@ -58,6 +58,12 @@ export interface TransferTask {
   transfersCount?: number;
   totalTransfersCount?: number;
   subFiles?: TransferSubFile[];
+  /** a folder sync: 'mirror' makes the target identical (deletes extras), 'update' only adds and updates, 'move' moves files out of the source */
+  syncMode?: SyncMode;
+  /** which files a folder sync takes (automatic rules) */
+  filters?: SyncFilters;
+  /** started by this automatic rule */
+  ruleId?: string;
 }
 
 export type ThemeMode =
@@ -94,6 +100,8 @@ export interface AppSettings {
   checksum: boolean;
   bwlimitDownload: string;
   bwlimitUpload: string;
+  /** daily hours with their own speed limit */
+  bwSchedule?: { enabled: boolean; from: string; to: string; limit: string };
   fastList: boolean;
   showHiddenFiles: boolean;
   language: 'he' | 'en';
@@ -143,4 +151,26 @@ export interface CompareResult {
   rightOnly: RcloneItem[];
   different: { left: RcloneItem; right: RcloneItem }[];
   identical: RcloneItem[];
+}
+
+export interface SyncPreviewEntry { path: string; size: number }
+/** What a folder sync would do, from a dry run. Lists are capped; counts are complete. */
+export interface SyncPreview {
+  copy: SyncPreviewEntry[];
+  update: SyncPreviewEntry[];
+  del: SyncPreviewEntry[];
+  delDirs: string[];
+  counts: { copy: number; update: number; del: number; same: number };
+  bytes: { copy: number; update: number; del: number };
+  truncated: boolean;
+  /** 'blocked:same' | 'blocked:nested' | 'blocked:root' | 'cancelled' | rclone's message */
+  error?: string;
+}
+
+export type SyncMode = 'mirror' | 'update' | 'move';
+export interface SyncFilters {
+  /** name patterns like "*.jpg"; empty = every file */
+  include?: string[];
+  /** only files older than this many days */
+  minAgeDays?: number;
 }
