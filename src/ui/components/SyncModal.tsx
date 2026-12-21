@@ -9,6 +9,7 @@ import { loadPerfSettings } from '../lib/appSettings';
 import { startSync } from '../lib/transferStore';
 import { ConfirmDialog } from './Dialogs';
 import { FileIcon } from './FileIcon';
+import { backend } from '../lib/backend';
 
 export interface SyncSide { remote: string; dir: string }
 type Mode = 'update' | 'mirror';
@@ -86,7 +87,7 @@ export const SyncModal = ({ sides, onClose, onToast }: {
 
   const src = sides[from]; const dst = sides[from === 0 ? 1 : 0];
 
-  const cancel = () => { if (runId.current) window.electronAPI?.cancelSyncPreview(runId.current); };
+  const cancel = () => { if (runId.current) backend.cancelSyncPreview(runId.current); };
   useEffect(() => () => cancel(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // any change of options means the old preview no longer describes what would happen
@@ -99,8 +100,7 @@ export const SyncModal = ({ sides, onClose, onToast }: {
   }, [onClose, confirm]);
 
   const look = async () => {
-    const api = window.electronAPI;
-    if (!api) return;
+    const api = backend;
     cancel();
     const id = `sp${Date.now()}`;
     runId.current = id;
@@ -141,8 +141,8 @@ export const SyncModal = ({ sides, onClose, onToast }: {
         <div className="space-y-4 border-b border-white/[0.08] px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="min-w-0 flex-1 space-y-1.5 text-[12.5px]">
-              <div className="flex items-center gap-2"><span className="w-12 shrink-0 text-zinc-500">{t('sync.from')}</span><span dir="ltr" className="min-w-0 truncate text-start font-mono text-[12px] text-zinc-200" title={where(src)}>{where(src)}</span></div>
-              <div className="flex items-center gap-2"><span className="w-12 shrink-0 text-zinc-500">{t('sync.to')}</span><span dir="ltr" className="min-w-0 truncate text-start font-mono text-[12px] text-zinc-200" title={where(dst)}>{where(dst)}</span></div>
+              <div className="flex items-center gap-2"><span className="w-12 shrink-0 text-zinc-500">{t('sync.from')}</span><span dir="ltr" className="min-w-0 truncate text-start text-[12px] text-zinc-200" title={where(src)}>{where(src)}</span></div>
+              <div className="flex items-center gap-2"><span className="w-12 shrink-0 text-zinc-500">{t('sync.to')}</span><span dir="ltr" className="min-w-0 truncate text-start text-[12px] text-zinc-200" title={where(dst)}>{where(dst)}</span></div>
             </div>
             <button onClick={() => setFrom((f) => (f === 0 ? 1 : 0))} title={t('sync.swap')} aria-label={t('sync.swap')}
               className="flex h-8 items-center gap-1.5 rounded-md border border-white/[0.14] px-2.5 text-[12.5px] text-zinc-300 hover:bg-white/[0.07]"><ArrowLeftRight size={14} strokeWidth={1.6} />{t('sync.swap')}</button>

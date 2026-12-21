@@ -22,7 +22,7 @@ export const PaneBridge = ({ selected, onSend, onCompare, onSync }: {
       disabled={disabled}
       title={label}
       aria-label={label}
-      className="flex h-9 w-9 items-center justify-center rounded-md border border-white/[0.14] text-zinc-300 transition-colors enabled:hover:border-white/30 enabled:hover:bg-white/[0.08] enabled:hover:text-white enabled:active:bg-white/[0.12] disabled:opacity-30"
+      className="flex h-9 w-9 items-center justify-center rounded-md border border-white/[0.14] text-zinc-300 transition-colors enabled:hover:border-white/30 enabled:hover:bg-white/[0.08] enabled:hover:text-white enabled:active:bg-white/[0.12] disabled:opacity-[0.55]"
     >
       {children}
     </button>

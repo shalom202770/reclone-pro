@@ -1,4 +1,5 @@
 import type { AppSettings } from '../../types';
+import { backend } from './backend';
 
 /** Same storage key the previous UI used, so people keep the values they already chose. */
 const KEY = 'reclone_pro_settings';
@@ -66,7 +67,7 @@ export const applyTheme = (mode: ThemeMode, persist = true) => {
   paint();
   if (mode === 'auto') { mq.addEventListener('change', paint); mediaCleanup = () => mq.removeEventListener('change', paint); } else mediaCleanup = undefined;
   if (persist) { try { localStorage.setItem(THEME_KEY, mode); } catch { /* ignore */ } }
-  window.electronAPI?.setNativeTheme?.(mode).catch?.(() => {});
+  backend.setNativeTheme(mode).catch?.(() => {});
 };
 
 // ---- folder colour ---------------------------------------------------------

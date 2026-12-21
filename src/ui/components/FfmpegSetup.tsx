@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Loader2 } from 'lucide-react';
 import { useTranslation } from '../../i18n/context';
+import { backend } from '../lib/backend';
 
 type Stage = 'version' | 'download' | 'verify' | 'unpack' | 'done';
 
@@ -20,7 +21,7 @@ export const FfmpegSetup = ({ onClose, onDone, update }: { onClose: () => void; 
   const [error, setError] = useState<string | null>(null);
   const isWin = /win/i.test(navigator.platform);
 
-  useEffect(() => window.electronAPI?.onFfmpegInstallProgress((p) => { setStage(p.stage); setPercent(p.percent); }), []);
+  useEffect(() => backend.onFfmpegInstallProgress((p) => { setStage(p.stage); setPercent(p.percent); }), []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !busy) onClose(); };
     window.addEventListener('keydown', onKey);
@@ -28,8 +29,7 @@ export const FfmpegSetup = ({ onClose, onDone, update }: { onClose: () => void; 
   }, [busy, onClose]);
 
   const install = async () => {
-    const api = window.electronAPI;
-    if (!api) return;
+    const api = backend;
     setBusy(true); setError(null); setStage('version'); setPercent(0);
     const res = await api.installFfmpeg().catch((e: any) => ({ success: false, message: String(e?.message || e) }));
     setBusy(false);

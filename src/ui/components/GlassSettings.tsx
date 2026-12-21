@@ -9,6 +9,8 @@ import { FolderGlyph } from './FileIcon';
 import { clearAll as clearFolderMemory } from '../lib/dirCache';
 import { GoogleKeyWizard } from './GoogleKeyWizard';
 import { FfmpegSetup } from './FfmpegSetup';
+import { backend } from '../lib/backend';
+import logoMark from '../../assets/logo-mark.png';
 
 /** Folder colour choices. The first one is the theme's own default (blue). Any other colour can be picked with the colour picker. */
 const FOLDER_SWATCHES = [
@@ -73,10 +75,10 @@ const bwIndex = (v: string): number => {
 const SliderField = ({ label, hint, min, max, value, onChange, display }: {
   label: string; hint?: string; min: number; max: number; value: number; onChange: (v: number) => void; display: string;
 }) => (
-  <div className="mb-5">
-    <div className="mb-1.5 flex items-baseline justify-between gap-3">
+  <div className="mb-5 max-w-md">
+    <div className="mb-1.5 flex items-baseline gap-3">
       <span className="text-[13px] text-zinc-200">{label}</span>
-      <span dir="ltr" className="shrink-0 font-mono text-[12.5px] text-sky-300">{display}</span>
+      <span dir="auto" className="tabular shrink-0 text-[12.5px] text-sky-300">{display}</span>
     </div>
     <input
       type="range" min={min} max={max} step={1} value={value} dir="ltr" aria-label={label}
@@ -106,7 +108,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
   const [glass, setGlass] = useState(loadGlass);
   const [theme, setTheme] = useState<ThemeMode>(loadTheme);
   const [folderColor, setFolderColor] = useState(loadFolderColor);
-  const isMac = !!window.electronAPI?.isMac;
+  const isMac = !!backend.isMac;
   // performance
   const [perf, setPerf] = useState<PerfSettings>(loadPerfSettings);
   const [fastEngine, setFastEngine] = useState(loadFastEngine);
@@ -127,7 +129,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
   const [update, setUpdate] = useState<UpdateState>({ kind: 'idle' });
   const [ff, setFf] = useState<{ found: boolean; version: string; own: boolean } | null>(null);
   const [ffSetup, setFfSetup] = useState(false);
-  const loadFf = () => { window.electronAPI?.ffmpegStatus().then(setFf).catch(() => setFf({ found: false, version: '', own: false })); };
+  const loadFf = () => { backend.ffmpegStatus().then(setFf).catch(() => setFf({ found: false, version: '', own: false })); };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !toDelete && !ffSetup) onClose(); };
@@ -136,8 +138,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
   }, [onClose, toDelete, ffSetup]);
 
   useEffect(() => {
-    const api = window.electronAPI;
-    if (!api) return;
+    const api = backend;
     loadFf();
     api.getSettings().then((s) => setRclone({ detected: s.rcloneDetected, version: (s.rcloneVersion || '').replace(/^rclone\s*/i, '').split(' ')[0] })).catch(() => {});
     return api.onUpdaterStatus((d: any) => {
@@ -155,7 +156,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
   const checkUpdates = async () => {
     setUpdate({ kind: 'checking' });
     try {
-      const res = await window.electronAPI!.checkForUpdates();
+      const res = await backend.checkForUpdates();
       if (res.currentVersion) setVersion(res.currentVersion);
       if (res.error) setUpdate({ kind: 'error', message: res.error });
     } catch (e: any) { setUpdate({ kind: 'error', message: e?.message || '' }); }
@@ -163,7 +164,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
   // which Google Drive accounts already have a personal client_id (only the presence is read, never shown)
   useEffect(() => {
     if (tab !== 'accounts') return;
-    window.electronAPI?.readConfigContent().then((text) => {
+    backend.readConfigContent().then((text) => {
       const own = new Set<string>();
       let current = '';
       for (const line of text.split(/\r?\n/)) {
@@ -176,7 +177,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
     }).catch(() => setOwnKeys(new Set()));
   }, [tab, remotes]);
 
-  useEffect(() => { if (tab === 'updates' && !version) window.electronAPI?.checkForUpdates().then((r) => r.currentVersion && setVersion(r.currentVersion)).catch(() => {}); }, [tab, version]);
+  useEffect(() => { if (tab === 'updates' && !version) backend.checkForUpdates().then((r) => r.currentVersion && setVersion(r.currentVersion)).catch(() => {}); }, [tab, version]);
 
   const setPerfField = <K extends keyof PerfSettings>(key: K, value: PerfSettings[K]) => {
     const next = { ...perf, [key]: value };
@@ -191,7 +192,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
     try {
       const params: Record<string, string> = {};
       if (provider === 'drive' && clientId.trim() && clientSecret.trim()) { params.client_id = clientId.trim(); params.client_secret = clientSecret.trim(); }
-      await window.electronAPI!.createRemote(name, provider, params);
+      await backend.createRemote(name, provider, params);
       onToast(t('uiSettings.connected'));
       setAdding(false);
       setAccountName('');
@@ -204,7 +205,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
 
   const deleteRemote = async (r: RemoteInfo) => {
     setToDelete(null);
-    try { await window.electronAPI!.deleteRemote(r.name); onRemotesChanged(); }
+    try { await backend.deleteRemote(r.name); onRemotesChanged(); }
     catch { onToast(t('browser.actionFailed'), 'error'); }
   };
 
@@ -224,7 +225,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
         role="dialog"
         aria-label={t('uiSettings.title')}
         onMouseDown={(e) => e.stopPropagation()}
-        className="flex h-[520px] max-h-[88vh] w-[720px] max-w-[94vw] overflow-hidden rounded-xl border border-white/10 bg-modal/95 text-zinc-200 shadow-2xl backdrop-blur-xl"
+        className="flex h-[620px] max-h-[88vh] w-[720px] max-w-[94vw] overflow-hidden rounded-xl border border-white/10 bg-modal/95 text-zinc-200 shadow-2xl backdrop-blur-xl"
       >
         <nav className="flex w-52 shrink-0 flex-col gap-0.5 border-l border-white/[0.08] bg-side/80 p-2 pt-4">
           <div className="px-2.5 pb-3 text-[15px] font-medium text-white">{t('uiSettings.title')}</div>
@@ -240,7 +241,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
           ))}
         </nav>
 
-        <div className="relative min-w-0 flex-1 overflow-y-auto p-6">
+        <div className="relative min-w-0 flex-1 overflow-y-auto p-6 pb-10">
           <button onClick={onClose} aria-label={t('uiSettings.close')} className="absolute end-3 top-3 rounded-md p-1.5 text-zinc-500 hover:bg-white/[0.07] hover:text-zinc-200"><X size={16} /></button>
 
           {tab === 'appearance' && (
@@ -323,10 +324,11 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
                 {accounts.map((r) => (
                   <div key={r.name} className="flex items-center gap-3 border-b border-white/[0.05] py-2">
                     <span className="text-sky-400">{r.isUnion || r.type === 'union' ? <Layers size={16} strokeWidth={1.5} /> : <Cloud size={16} strokeWidth={1.5} />}</span>
-                    <span className="min-w-0 flex-1 truncate text-[13px]">{r.name}</span>
+                    <span className="min-w-0 max-w-[280px] truncate text-[13px]">{r.name}</span>
                     {r.type === 'drive' && ownKeys && !ownKeys.has(r.name) && <span className="rounded bg-white/[0.07] px-1.5 text-[10.5px] text-zinc-400">{t('uiSettings.sharedKeyBadge')}</span>}
                     <span dir="ltr" className="font-mono text-[11px] text-zinc-500">{r.type}</span>
                     <button title={t('uiSettings.deleteAccount')} aria-label={`${t('uiSettings.deleteAccount')} ${r.name}`} onClick={() => setToDelete(r)} className="rounded-md p-1.5 text-zinc-500 transition-colors hover:bg-red-500/15 hover:text-red-300"><Trash2 size={14} strokeWidth={1.5} /></button>
+                    <span className="flex-1" />
                   </div>
                 ))}
                 <div className="flex items-center gap-3 py-2 text-[12px] text-zinc-600"><HardDrive size={14} strokeWidth={1.5} /> {t('uiSidebar.local')}</div>
@@ -407,7 +409,7 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
                   <Toggle checked={notifyDone} onChange={(v) => { setNotifyDone(v); saveNotifyDone(v); if (v) playDoneChime(); }} label={t('uiSettings.notifyDone')} />
                   <Toggle checked={perf.checksum} onChange={(v) => setPerfField('checksum', v)} label={t('uiSettings.checksum')} />
                   <Toggle checked={perf.fastList} onChange={(v) => setPerfField('fastList', v)} label={t('uiSettings.fastList')} />
-                  <Toggle checked={fastEngine} onChange={(v) => { setFastEngine(v); saveFastEngine(v); window.electronAPI?.setFastEngine(v); }} label={t('uiSettings.fastEngine')} />
+                  <Toggle checked={fastEngine} onChange={(v) => { setFastEngine(v); saveFastEngine(v); backend.setFastEngine(v); }} label={t('uiSettings.fastEngine')} />
                   <div className="-mt-1 mb-1 ps-7 text-[11.5px] leading-relaxed text-zinc-600">{t('uiSettings.fastEngineHint')}</div>
                 </div>
                 <div className="mt-4 flex items-center gap-3">
@@ -422,17 +424,24 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
           {tab === 'updates' && (
             <>
               <Section title={t('uiSettings.version')}>
-                <div dir="ltr" className="mb-3 text-start font-mono text-[18px] text-white">{version ? `v${version}` : '…'}</div>
+                <div className="mb-3 flex items-center gap-3">
+                  {/* the app symbol, painted through a mask in the text colour: white in the dark theme, ink in the light one */}
+                  <span aria-hidden className="h-10 w-10 shrink-0 bg-white" style={{ WebkitMaskImage: `url(${logoMark})`, maskImage: `url(${logoMark})`, WebkitMaskSize: 'contain', maskSize: 'contain', WebkitMaskRepeat: 'no-repeat', maskRepeat: 'no-repeat', WebkitMaskPosition: 'center', maskPosition: 'center' }} />
+                  <div className="min-w-0">
+                    <div className="text-[14px] font-medium text-white">Reclone Pro</div>
+                    <div dir="ltr" className="text-start font-mono text-[13px] text-zinc-400">{version ? `v${version}` : '…'}</div>
+                  </div>
+                </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <button onClick={checkUpdates} disabled={update.kind === 'checking' || update.kind === 'downloading'} className={`${btnGhost} flex items-center gap-2 border border-white/10 disabled:opacity-40`}>
                     <RefreshCw size={14} className={update.kind === 'checking' ? 'animate-spin' : ''} />
                     {update.kind === 'checking' ? t('uiSettings.checking') : t('uiSettings.checkNow')}
                   </button>
-                  {update.kind === 'available' && <button onClick={() => { setUpdate({ kind: 'downloading', percent: 0, version: update.version, notes: update.notes }); window.electronAPI!.downloadUpdate().catch(() => setUpdate({ kind: 'error', message: '' })); }} className={btnPrimary}>{t('uiSettings.download')}</button>}
-                  {update.kind === 'downloaded' && <button onClick={() => window.electronAPI!.installUpdate()} className={btnPrimary}>{t('uiSettings.installRestart')}</button>}
+                  {update.kind === 'available' && <button onClick={() => { setUpdate({ kind: 'downloading', percent: 0, version: update.version, notes: update.notes }); backend.downloadUpdate().catch(() => setUpdate({ kind: 'error', message: '' })); }} className={btnPrimary}>{t('uiSettings.download')}</button>}
+                  {update.kind === 'downloaded' && <button onClick={() => backend.installUpdate()} className={btnPrimary}>{t('uiSettings.installRestart')}</button>}
                 </div>
                 <div className="mt-3 text-[13px]">
-                  {update.kind === 'up-to-date' && <span className="text-sky-300">{t('uiSettings.upToDate')}</span>}
+                  {update.kind === 'up-to-date' && <span className="text-sky-300">{t('uiSettings.upToDate', { version })}</span>}
                   {update.kind === 'available' && <span className="text-zinc-300">{t('uiSettings.available', { version: update.version })}</span>}
                   {update.kind === 'downloaded' && <span className="text-sky-300">{t('uiSettings.downloaded', { version: update.version })}</span>}
                   {update.kind === 'error' && <span className="text-red-300">{t('uiSettings.updateError')}</span>}
@@ -452,17 +461,19 @@ export const GlassSettings = ({ remotes, onClose, onRemotesChanged, onToast, onO
                 )}
               </Section>
               <Section title={t('uiSettings.rclone')}>
-                <div dir="ltr" className="text-start font-mono text-[12.5px] text-zinc-400">{rclone ? (rclone.detected ? `rclone ${rclone.version}` : t('uiSettings.rcloneMissing')) : '…'}</div>
+                <div className="text-start text-[12.5px] text-zinc-400">{rclone ? (rclone.detected ? <bdi dir="ltr" className="font-mono">rclone {rclone.version}</bdi> : t('uiSettings.rcloneMissing')) : '…'}</div>
                 {onRcloneDownload && <button onClick={onRcloneDownload} className="mt-2.5 rounded-md border border-white/[0.14] px-3 py-1.5 text-[12.5px] text-zinc-300 transition-colors hover:bg-white/[0.07] hover:text-white">{t('uiSettings.rcloneDownload')}</button>}
               </Section>
               <Section title="ffmpeg">
-                <div dir="ltr" className="text-start font-mono text-[12.5px] text-zinc-400">{ff ? (ff.found ? `ffmpeg ${ff.version}` : t('uiSettings.ffmpegMissing')) : '…'}</div>
+                <div className="text-start text-[12.5px] text-zinc-400">{ff ? (ff.found ? <bdi dir="ltr" className="font-mono">ffmpeg {ff.version}</bdi> : t('uiSettings.ffmpegMissing')) : '…'}</div>
                 {ff?.found && <div className="mt-1 text-[11.5px] text-zinc-600">{ff.own ? t('uiSettings.ffmpegOwn') : t('uiSettings.ffmpegSystem')}</div>}
                 <div className="mt-1 text-[11.5px] leading-relaxed text-zinc-600">{t('uiSettings.ffmpegHint')}</div>
                 <button onClick={() => setFfSetup(true)} className="mt-2.5 rounded-md border border-white/[0.14] px-3 py-1.5 text-[12.5px] text-zinc-300 transition-colors hover:bg-white/[0.07] hover:text-white">{ff?.own ? t('uiSettings.ffmpegUpdate') : t('uiSettings.ffmpegDownload')}</button>
               </Section>
             </>
           )}
+          {/* a soft fade at the bottom: tells that the page scrolls on */}
+          <div aria-hidden className="pointer-events-none sticky bottom-0 -mx-6 -mb-10 h-10 bg-gradient-to-t from-modal to-transparent" />
         </div>
       </div>
       {ffSetup && <FfmpegSetup update={!!ff?.own} onClose={() => setFfSetup(false)} onDone={(v) => { setFfSetup(false); loadFf(); onToast(t('ffmpegSetup.ready', { version: v })); }} />}

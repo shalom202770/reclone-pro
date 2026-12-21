@@ -27,7 +27,8 @@ module.exports = {
       },
       fontFamily: {
         sans: ['-apple-system', 'BlinkMacSystemFont', '"SF Pro Text"', '"Segoe UI"', 'system-ui', '"Noto Sans Hebrew"', 'sans-serif'],
-        mono: ['"SF Mono"', 'Menlo', 'Consolas', 'monospace'],
+        // Hebrew has no glyphs in these mono fonts: send it to a normal Hebrew face instead of a spaced-out mono fallback
+        mono: ['"SF Mono"', 'Menlo', 'Consolas', '"Arial Hebrew"', '"Noto Sans Hebrew"', '"Segoe UI"', 'monospace'],
       },
     },
   },

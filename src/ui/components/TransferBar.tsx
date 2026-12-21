@@ -128,8 +128,8 @@ export const TransferBar = () => {
             <span className="text-[12.5px] text-zinc-200">{t('transfers.title')}</span>
             <span className="text-[11.5px] text-zinc-500">{t('transfers.count', { count: tasks.length })}</span>
             <div className="flex-1" />
-            <button onClick={clearFinishedTransfers} disabled={doneCount === 0} className="rounded-md px-2 py-1 text-[12px] text-zinc-400 transition-colors enabled:hover:bg-white/[0.07] enabled:hover:text-zinc-100 disabled:opacity-30">{t('transfers.clearDone')}</button>
-            <button onClick={clearFailedTransfers} disabled={failedCount === 0} className="rounded-md px-2 py-1 text-[12px] text-zinc-400 transition-colors enabled:hover:bg-white/[0.07] enabled:hover:text-zinc-100 disabled:opacity-30">{t('transfers.clearFailed')}</button>
+            <button onClick={clearFinishedTransfers} disabled={doneCount === 0} className="rounded-md px-2 py-1 text-[12px] text-zinc-400 transition-colors enabled:hover:bg-white/[0.07] enabled:hover:text-zinc-100 disabled:opacity-[0.55]">{t('transfers.clearDone')}</button>
+            <button onClick={clearFailedTransfers} disabled={failedCount === 0} className="rounded-md px-2 py-1 text-[12px] text-zinc-400 transition-colors enabled:hover:bg-white/[0.07] enabled:hover:text-zinc-100 disabled:opacity-[0.55]">{t('transfers.clearFailed')}</button>
           </div>
 
           <div className={`${COLS} h-7 shrink-0 border-b border-white/[0.06] text-[11.5px] text-zinc-500`}>
@@ -191,7 +191,7 @@ export const TransferBar = () => {
         onClick={() => setOpen((o) => !o)}
         aria-label={t('transfers.expand')}
         aria-expanded={open}
-        className="flex h-9 w-full items-center gap-3 border-t border-white/[0.08] rc-bg-chrome px-4 text-start transition-colors hover:bg-white/[0.03]"
+        className="flex h-9 w-full items-center gap-3 border-t border-white/[0.08] rc-bg-chrome px-4 text-start transition-colors hover:[background-image:linear-gradient(rgb(var(--c-ink)/0.05),rgb(var(--c-ink)/0.05))]"
       >
         <ArrowDownUp size={15} strokeWidth={1.5} className={active.length ? 'text-sky-400' : 'text-zinc-600'} />
         <span className="text-[12.5px] text-zinc-300">{t('transfers.title')}</span>

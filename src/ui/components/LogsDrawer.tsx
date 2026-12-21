@@ -57,14 +57,14 @@ export const LogsDrawer = ({ logs, onClose, onClear }: { logs: LogEntry[]; onClo
         ref={bodyRef}
         dir="ltr"
         onScroll={(e) => { const el = e.currentTarget; stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; }}
-        className="min-h-0 flex-1 select-text overflow-auto px-3 py-2 font-mono text-[11.5px] leading-relaxed"
+        className="min-h-0 flex-1 select-text overflow-auto px-3 py-2 text-[11.5px] leading-relaxed"
       >
         {shown.length === 0 && <div className="py-8 text-center font-sans text-[13px] text-zinc-600">{t('uiTools.logsEmpty')}</div>}
         {shown.map((l) => (
           <div key={l.id} className="flex items-start gap-2">
             <span className="shrink-0 text-[10.5px] text-zinc-600">{l.timestamp}</span>
             <span className={`shrink-0 rounded px-1 text-[9.5px] font-bold uppercase ${LEVEL_STYLE[l.level]}`}>{l.level}</span>
-            <span className={`min-w-0 flex-1 break-all ${l.level === 'error' ? 'text-red-300' : l.level === 'command' ? 'text-sky-200/90' : 'text-zinc-400'}`}>{l.message}</span>
+            <span dir="auto" className={`min-w-0 flex-1 break-all text-start ${l.level === 'command' ? 'font-mono' : ''} ${l.level === 'error' ? 'text-red-300' : l.level === 'command' ? 'text-sky-200/90' : 'text-zinc-400'}`}>{l.message}</span>
           </div>
         ))}
         <div ref={endRef} />

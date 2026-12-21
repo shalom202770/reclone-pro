@@ -7,6 +7,7 @@ import { isLocalRemote } from '../lib/paths';
 import { removeFavorite, resetFavorites, useFavorites, addFavorite, type Favorite } from '../lib/favorites';
 import { ContextMenu, type MenuItem } from '../components/ContextMenu';
 import { DRAG_MIME, type DragPayload } from '../components/FileBrowser';
+import { backend } from '../lib/backend';
 
 interface SidebarProps {
   remotes: RemoteInfo[];
@@ -69,7 +70,7 @@ export const Sidebar = ({ remotes, activeRemote, activePath, refreshToken, onSel
   // Read free space one account at a time, a few seconds after start, so it never competes with the folder the user is opening.
   // The last known values are shown immediately from the cache.
   useEffect(() => {
-    const api = window.electronAPI;
+    const api = backend;
     if (!api || remotes.length === 0) return;
     const run = ++asked.current;
     const queue = [...remotes.map((r) => r.name)];
@@ -83,6 +84,7 @@ export const Sidebar = ({ remotes, activeRemote, activePath, refreshToken, onSel
             setSpace((prev) => {
               const next = { ...prev, [name]: info };
               try { localStorage.setItem('reclone_space_cache', JSON.stringify(next)); } catch { /* ignore */ }
+              window.dispatchEvent(new Event('reclone-space')); // the pane footers show the same value
               return next;
             });
           }
@@ -155,7 +157,7 @@ export const Sidebar = ({ remotes, activeRemote, activePath, refreshToken, onSel
             {cloud.map((r) => remoteItem(r, <Cloud size={15} strokeWidth={1.5} />))}
           </>
         )}
-        <div className="flex items-center justify-between pe-3">
+        <div className="flex items-center">
           <Title>{t('uiSidebar.union')}</Title>
           <button onClick={onOpenUnion} title={t('uiTools.newUnion')} aria-label={t('uiTools.newUnion')} className="mt-3 rounded-md p-1 text-zinc-500 transition-colors hover:bg-white/[0.07] hover:text-sky-300"><Plus size={14} strokeWidth={1.5} /></button>
         </div>

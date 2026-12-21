@@ -8,8 +8,10 @@ import { MediaPlayer } from './MediaPlayer';
 import { PdfView } from './PdfView';
 import { formatBytes } from '../../lib/utils';
 import { ZoomImage } from './ZoomImage';
+import { backend } from '../lib/backend';
+import type { Backend } from '../../types/backend';
 
-type Preview = Awaited<ReturnType<NonNullable<Window['electronAPI']>['getPreview']>>;
+type Preview = Awaited<ReturnType<Backend['getPreview']>>;
 
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -21,7 +23,7 @@ const InfoCard = ({ remote, item }: { remote: string; item: RcloneItem }) => {
   const [meta, setMeta] = useState<any>(null);
   useEffect(() => {
     let alive = true; setMeta(null);
-    window.electronAPI?.getFileMetadata(item.Path, remote).then((r) => { if (alive && r.success && r.metadata) setMeta(r.metadata); }).catch(() => {});
+    backend.getFileMetadata(item.Path, remote).then((r) => { if (alive && r.success && r.metadata) setMeta(r.metadata); }).catch(() => {});
     return () => { alive = false; };
   }, [remote, item.Path]);
   const ext = item.Name.includes('.') ? item.Name.split('.').pop()!.toUpperCase() : '';
@@ -77,7 +79,7 @@ export const QuickLook = ({ remote, items, index, local, origin, onIndex, onClos
     let cancelled = false;
     setPv(null); setSharp(false); setFailed(false);
     if (item.IsDir) { setPv({ kind: 'none' } as Preview); return; }
-    window.electronAPI?.getPreview(remote, item.Path, item.Size)
+    backend.getPreview(remote, item.Path, item.Size)
       .then((r) => { if (!cancelled) setPv(r); })
       .catch((e) => { if (!cancelled) setPv({ kind: 'none', error: String(e?.message || e) }); });
     return () => { cancelled = true; };

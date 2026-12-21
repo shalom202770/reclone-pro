@@ -8,6 +8,7 @@ import { loadPerfSettings } from '../lib/appSettings';
 import { deleteRule, nextRunAt, Rule, RuleMode, RuleSchedule, runRule, setRuleEnabled, upsertRule, useRules } from '../lib/rules';
 import { ConfirmDialog } from './Dialogs';
 import { PreviewList, SyncSide } from './SyncModal';
+import { backend } from '../lib/backend';
 
 const EVERY = [15, 30, 60, 180, 360, 720, 1440];
 const where = (s: { remote: string; path: string }) => (isLocalRemote(s.remote) ? s.path || '~' : `${s.remote}:${s.path}`);
@@ -83,7 +84,7 @@ export const RulesModal = ({ remotes, panes, onClose, onToast }: {
                       </button>
                       <div className="min-w-0 flex-1">
                         <div className={`truncate text-[13.5px] ${r.enabled ? 'text-zinc-100' : 'text-zinc-500'}`}>{r.name}</div>
-                        <div dir="ltr" className="truncate text-start font-mono text-[11.5px] text-zinc-500">{where(r.src)} → {where(r.dst)}</div>
+                        <div dir="ltr" className="truncate text-start text-[11.5px] text-zinc-500">{where(r.src)} → {where(r.dst)}</div>
                         <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11.5px] text-zinc-500">
                           <span>{r.mode === 'move' ? t('rules.modeMove') : t('rules.modeCopy')}</span>
                           <span>{scheduleText(r.schedule)}</span>
@@ -137,10 +138,10 @@ const Editor = ({ rule, existing, remotes, panes, onSaved, onCancel }: {
   // a saved rule whose source, target, mode and filters did not change was already checked
   const checkedOk = (checkedFor === fp && !!preview && !preview.error) || (existing && !preview && fp === fingerprint(rule));
 
-  useEffect(() => () => { if (runId.current) window.electronAPI?.cancelSyncPreview(runId.current); }, []);
+  useEffect(() => () => { if (runId.current) backend.cancelSyncPreview(runId.current); }, []);
 
   const check = async () => {
-    const api = window.electronAPI; if (!api) return;
+    const api = backend;
     if (runId.current) api.cancelSyncPreview(runId.current);
     const id = `rp${Date.now()}`; runId.current = id;
     setChecking(true); setPreview(null);
@@ -161,7 +162,7 @@ const Editor = ({ rule, existing, remotes, panes, onSaved, onCancel }: {
         {names.map((n) => <option key={n} value={n} className="bg-modal">{isLocalRemote(n) ? t('uiSidebar.local') : n}</option>)}
       </select>
       <input dir="ltr" value={r[key].path} onChange={(e) => setR({ ...r, [key]: { ...r[key], path: e.target.value } })} placeholder={isLocalRemote(r[key].remote) ? '/Users/…' : t('rules.rootHint')}
-        aria-label={`${label} — ${t('rules.folder')}`} className={`${inputCls} min-w-0 flex-1 font-mono text-[12px]`} />
+        aria-label={`${label} — ${t('rules.folder')}`} className={`${inputCls} min-w-0 flex-1 text-[12px]`} />
       <div className="flex gap-1">
         {([0, 1] as const).map((i) => (
           <button key={i} onClick={() => setR({ ...r, [key]: { remote: panes[i].remote, path: panes[i].dir } })} title={where({ remote: panes[i].remote, path: panes[i].dir })}

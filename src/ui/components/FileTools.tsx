@@ -6,6 +6,7 @@ import { useTranslation } from '../../i18n/context';
 import { formatBytes } from '../../lib/utils';
 import { ConfirmDialog } from './Dialogs';
 import { FileIcon } from './FileIcon';
+import { backend } from '../lib/backend';
 
 const Shell = ({ title, width = 520, onClose, children, footer }: {
   title: string; width?: number; onClose: () => void; children: React.ReactNode; footer?: React.ReactNode;
@@ -46,7 +47,7 @@ export const InfoModal = ({ remote, item, onClose }: { remote: string; item: Rcl
 
   useEffect(() => {
     let alive = true;
-    window.electronAPI!.getFileMetadata(item.Path, remote)
+    backend.getFileMetadata(item.Path, remote)
       .then((r) => { if (!alive) return; if (r.success && r.metadata) setMeta(r.metadata); else setError(true); })
       .catch(() => alive && setError(true));
     return () => { alive = false; };
@@ -75,7 +76,7 @@ export const InfoModal = ({ remote, item, onClose }: { remote: string; item: Rcl
       {rows.map(([k, v, ltr]) => (
         <div key={k} className="flex gap-4 border-b border-white/[0.05] py-2 text-[13px]">
           <span className="w-24 shrink-0 text-zinc-500">{k}</span>
-          <span dir={ltr ? 'ltr' : 'auto'} className={`min-w-0 flex-1 break-all text-start ${ltr ? 'font-mono text-[12px]' : ''}`}>{v}</span>
+          <span dir={ltr ? 'ltr' : 'auto'} className={`min-w-0 flex-1 break-all text-start ${ltr ? 'text-[12.5px]' : ''}`}>{v}</span>
         </div>
       ))}
     </Shell>
@@ -116,7 +117,7 @@ export const ChecksumModal = ({ remote, item, onClose }: { remote: string; item:
     let alive = true;
     (async () => {
       for (const [alg, set] of [['md5', setMd5], ['sha256', setSha]] as const) {
-        const r = await window.electronAPI!.getChecksum(item.Path, alg, remote).catch(() => null);
+        const r = await backend.getChecksum(item.Path, alg, remote).catch(() => null);
         if (!alive) return;
         if (r?.success && r.hash) set(r.hash); else { setFailed(true); return; }
       }
@@ -224,7 +225,7 @@ export const DuplicatesModal = ({ remote, dir, onDelete, onClose }: {
 
   useEffect(() => {
     let alive = true;
-    window.electronAPI!.findDuplicates(dir, remote)
+    backend.findDuplicates(dir, remote)
       .then((r) => { if (!alive) return; if (r.success) setGroups(r.duplicates || []); else setError(true); })
       .catch(() => alive && setError(true));
     return () => { alive = false; };
@@ -249,7 +250,7 @@ export const DuplicatesModal = ({ remote, dir, onDelete, onClose }: {
         </>
       ) : undefined}
     >
-      <div dir="ltr" className="mb-3 truncate text-start font-mono text-[11.5px] text-zinc-500">{remote}:{dir}</div>
+      <div dir="ltr" className="mb-3 truncate text-start text-[11.5px] text-zinc-500">{remote}:{dir}</div>
       {!groups && !error && <div className="flex items-center gap-2 py-6 text-[13px] text-zinc-400"><Loader2 size={15} className="animate-spin" />{t('uiFiles.dupScanning')}</div>}
       {error && <div className="text-[13px] text-red-300">{t('uiFiles.infoFailed')}</div>}
       {groups && groups.length === 0 && <div className="py-8 text-center text-[13px] text-zinc-400">{t('uiFiles.dupNone')}</div>}
@@ -260,7 +261,7 @@ export const DuplicatesModal = ({ remote, dir, onDelete, onClose }: {
           {g.files.map((f) => (
             <label key={f} className="flex cursor-pointer items-center gap-2.5 px-3 py-1.5 text-[12.5px] hover:bg-white/[0.03]">
               <input type="checkbox" checked={marked.has(f)} onChange={() => toggle(f)} className="h-4 w-4 shrink-0 accent-sky-400" />
-              <span dir="ltr" className="min-w-0 flex-1 truncate text-start font-mono text-[11.5px]" title={f}>{f.startsWith(dir) ? f.slice(dir.length).replace(/^[\\/]/, '') || f : f}</span>
+              <span dir="ltr" className="min-w-0 flex-1 truncate text-start text-[11.5px]" title={f}>{f.startsWith(dir) ? f.slice(dir.length).replace(/^[\\/]/, '') || f : f}</span>
             </label>
           ))}
         </div>

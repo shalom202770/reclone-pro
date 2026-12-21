@@ -1,8 +1,14 @@
-# Reclone Pro ☁️
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/logo-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="./docs/assets/logo-light.png">
+    <img alt="Reclone Pro" src="./docs/assets/logo-light.png" width="280">
+  </picture>
+</p>
+
+# Reclone Pro
 
 **Reclone Pro** is a high-performance, professional-grade desktop application for macOS inspired by **ForkLift** and **Air Explorer**, serving as a feature-rich, native GUI wrapper for [Rclone](https://rclone.org).
-
-![Reclone Pro App Icon](./resources/icon.png)
 
 ---
 

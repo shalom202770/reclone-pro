@@ -1,0 +1,62 @@
+[22:20:48.179] shot: 01-first-launch-default.png
+[22:20:48.963] shot: 02-dual-pane-list.png
+[22:20:49.139] shot: 03-dual-pane-list-multiselect.png
+[22:20:49.598] shot: 04-dual-pane-hover.png
+[22:20:50.600] shot: 05-grid-size-64.png
+[22:20:51.147] shot: 06-grid-size-120.png
+[22:20:51.703] shot: 07-grid-size-200.png
+[22:20:52.390] shot: 08-single-pane-list.png
+[22:20:53.384] shot: 09-context-menu-file.png
+[22:20:53.863] shot: 10-context-menu-folder.png
+[22:20:54.347] shot: 11-context-menu-empty-area.png
+[22:20:55.759] shot: 12-settings-appearance.png
+[22:20:57.164] shot: 13-settings-accounts.png
+[22:20:58.555] shot: 14-settings-performance.png
+[22:20:59.925] shot: 15-settings-updates.png
+[22:21:02.951] shot: 16-share-link-toast-real-alias-failure.png
+[22:21:07.230] shot: 17-share-link-toast-success.png
+[22:21:07.231] info: clipboard captured: https://drive.google.com/drive/folders/QA_FAKE_ID
+[22:21:07.735] shot: 18-op-new-folder-dialog.png
+[22:21:08.013] shot: 19-op-new-folder-created.png
+[22:21:08.013] fs: folder exists on disk: true
+[22:21:08.521] shot: 20-op-rename-dialog.png
+[22:21:08.929] shot: 21-op-renamed.png
+[22:21:08.929] fs: renamed exists on disk: true
+[22:21:09.473] shot: 22-op-copy-in-progress.png
+[22:21:13.629] shot: 23-op-copy-done-transferbar-closed.png
+[22:21:13.629] fs: copied to local: true,true
+[22:21:14.397] shot: 24-transferbar-open.png
+[22:21:14.969] shot: 25-transferbar-closed.png
+[22:21:15.490] shot: 26-op-delete-confirm.png
+[22:21:18.164] shot: 27-op-deleted.png
+[22:21:18.164] fs: deleted from disk: true
+[22:21:19.149] shot: 28-logs-drawer.png
+[22:21:20.870] shot: 29-compare-modal.png
+[22:21:51.180] info: union button labels: Union חדש
+[22:21:52.162] shot: 30-union-wizard.png
+[22:22:22.472] STEP-FAILED: extras: locator.dblclick: Timeout 30000ms exceeded.
+[22:22:22.644] shot: 31-FAILED-extras.png
+[22:22:22.648] AUDIT: {
+ "buttons": 59,
+ "noName": [],
+ "noHandler": [],
+ "clipped": [],
+ "fonts": [
+  "-apple-system, \"system-ui\", \"SF Pro Text\", \"Segoe UI\", system-ui, \"Noto Sans Hebrew\", sans-serif"
+ ],
+ "fontSizes": {
+  "10.5px": 7,
+  "13px": 38,
+  "12.5px": 18,
+  "12px": 59,
+  "11px": 12,
+  "11.5px": 24,
+  "15px": 1,
+  "18px": 4
+ },
+ "longTasks": [
+  149
+ ]
+}
+[22:22:22.752] main-stderr: Debugger ending on ws://127.0.0.1:51855/cba5f251-d89c-4eae-abcc-6b21432b5040
+For help, see: https://nodejs.org/en/docs/inspector

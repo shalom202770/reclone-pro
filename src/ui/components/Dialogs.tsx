@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
 
 const Backdrop = ({ children, onClose }: { children: React.ReactNode; onClose: () => void }) => createPortal(
   <div className="fixed inset-0 z-[110] flex items-center justify-center bg-scrim/55 backdrop-blur-sm" onMouseDown={onClose} dir="rtl">
@@ -77,11 +78,14 @@ export const ConfirmDialog = ({
 
 export const Toast = ({ message, kind, onDone }: { message: string; kind: 'ok' | 'error'; onDone: () => void }) => {
   useEffect(() => { const t = setTimeout(onDone, Math.max(2600, Math.min(7000, message.length * 70))); return () => clearTimeout(t); }, [message]);
+  const ok = kind === 'ok';
   return (
-    <div className="pointer-events-none fixed bottom-6 left-1/2 z-[120] -translate-x-1/2" dir="rtl">
-      <div className={`rounded-lg border px-4 py-2 text-[13px] backdrop-blur-xl ${
-        kind === 'ok' ? 'border-white/10 bg-pop/95 text-zinc-100' : 'border-red-400/30 bg-pop/95 text-red-200'
-      }`}>{message}</div>
+    // sits above the transfers bar, not on its edge
+    <div className="pointer-events-none fixed bottom-14 left-1/2 z-[120] -translate-x-1/2" dir="rtl" role="status" aria-live="polite">
+      <div className="flex max-w-[min(520px,90vw)] items-center gap-2.5 rounded-lg border border-white/[0.12] bg-pop px-3.5 py-2.5 text-[13px] text-zinc-100 shadow-[0_8px_28px_rgba(0,0,0,0.3)]">
+        {ok ? <CheckCircle2 size={16} strokeWidth={1.8} className="shrink-0 text-green-400" /> : <AlertCircle size={16} strokeWidth={1.8} className="shrink-0 text-red-400" />}
+        <span dir="auto" className="min-w-0 break-words">{message}</span>
+      </div>
     </div>
   );
 };

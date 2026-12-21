@@ -23,6 +23,7 @@ import { clearLocal as clearLocalDirCache, getCached, putCached } from './ui/lib
 import { initTransferListener, startTransfers, useFinishedCount } from './ui/lib/transferStore';
 import { dirname, isLocalRemote, joinPath } from './ui/lib/paths';
 import type { LogEntry, RcloneItem, RemoteInfo } from './types';
+import { backend } from './ui/lib/backend';
 
 interface Loc { remote: string; path: string }
 /** A pane remembers where it has been, so Back/Forward work per pane. */
@@ -129,19 +130,18 @@ const App = () => {
   const [toast, setToast] = useState<{ message: string; kind: 'ok' | 'error'; id: number } | null>(null);
   const paneRefs = [useRef<FileBrowserHandle>(null), useRef<FileBrowserHandle>(null)];
 
-  const loadRemotes = useCallback(() => { window.electronAPI?.listRemotes().then((r) => setRemotes(r || [])).catch(() => {}); }, []);
+  const loadRemotes = useCallback(() => { backend.listRemotes().then((r) => setRemotes(r || [])).catch(() => {}); }, []);
   useEffect(() => { loadRemotes(); }, [loadRemotes]);
-  useEffect(() => { window.electronAPI?.getSettings().then((s) => { if (!s.rcloneDetected) setRcloneSetup('missing'); }).catch(() => {}); }, []);
+  useEffect(() => { backend.getSettings().then((s) => { if (!s.rcloneDetected) setRcloneSetup('missing'); }).catch(() => {}); }, []);
   useEffect(() => { applyGlass(loadGlass(), false); }, []);
-  useEffect(() => { window.electronAPI?.setFastEngine(loadFastEngine()).catch(() => {}); }, []);
+  useEffect(() => { backend.setFastEngine(loadFastEngine()).catch(() => {}); }, []);
   // coming back to the app after the user worked in Finder or another program: what we remembered may be out of date
   useEffect(() => {
     window.addEventListener('focus', clearLocalDirCache);
     return () => window.removeEventListener('focus', clearLocalDirCache);
   }, []);
   useEffect(() => {
-    const api = window.electronAPI;
-    if (!api) return;
+    const api = backend;
     // lines written before the screen was ready (e.g. engine start-up), then the live ones without duplicates
     api.getLogBacklog().then((old) => setLogs((cur) => {
       const have = new Set(cur.map((l) => l.id));
@@ -198,7 +198,7 @@ const App = () => {
   // so clicking an account shows its files at once.
   const prefetched = useRef(new Set<string>());
   useEffect(() => {
-    const api = window.electronAPI;
+    const api = backend;
     const cloud = remotes.filter((r) => !(r.isLocal || isLocalRemote(r.name)) && !prefetched.current.has(r.name));
     if (!api || cloud.length === 0) return;
     let cancelled = false;
@@ -283,8 +283,7 @@ const App = () => {
   };
 
   const uploadToPane = async (i: 0 | 1, kind: 'files' | 'folder') => {
-    const api = window.electronAPI;
-    if (!api) return;
+    const api = backend;
     const picked = kind === 'files' ? await api.pickFilesForUpload() : await api.pickFolderForUpload();
     const list = Array.isArray(picked) ? picked : picked ? [picked] : [];
     if (!list.length) return;

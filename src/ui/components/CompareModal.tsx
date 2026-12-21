@@ -81,23 +81,19 @@ export const CompareModal = ({ a, b, onCopy, onClose }: CompareModalProps) => {
           <span className="mt-0.5 text-sky-400"><ArrowLeftRight size={20} strokeWidth={1.5} /></span>
           <div className="min-w-0 flex-1">
             <div className="text-[15px] font-medium text-white">{t('uiTools.compareTitle')}</div>
-            <div className="mt-1 text-[12px] text-zinc-500">{t('uiTools.compareBetween')}</div>
-            <div dir="ltr" className="mt-2 flex flex-col gap-0.5 text-start font-mono text-[11.5px] text-zinc-400">
+            <div dir="ltr" className="mt-2 flex flex-col gap-0.5 text-start text-[11.5px] text-zinc-400">
               <span className="truncate">A · {label(a)}</span><span className="truncate">B · {label(b)}</span>
             </div>
           </div>
           <button onClick={onClose} aria-label={t('uiTools.close')} className="rounded-md p-1.5 text-zinc-500 hover:bg-white/[0.07] hover:text-zinc-200"><X size={16} /></button>
         </div>
 
-        <div className="grid grid-cols-4 gap-2 border-b border-white/[0.06] p-4">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 border-b border-white/[0.06] px-5 py-2.5 text-[12.5px] text-zinc-400">
           {([
-            [t('uiTools.onlyIn', { side: 'A' }), cmp.onlyA.length], [t('uiTools.onlyIn', { side: 'B' }), cmp.onlyB.length],
-            [t('uiTools.different'), cmp.diff.length], [t('uiTools.identical'), cmp.same],
-          ] as const).map(([name, n]) => (
-            <div key={name} className="rounded-lg border border-white/[0.08] bg-white/[0.03] p-2.5 text-center">
-              <div dir="ltr" className="font-mono text-[18px] text-white">{n}</div>
-              <div className="mt-0.5 text-[11px] text-zinc-500">{name}</div>
-            </div>
+            [t('uiTools.onlyIn', { side: 'A' }), cmp.onlyA.length, 'bg-sky-400'], [t('uiTools.onlyIn', { side: 'B' }), cmp.onlyB.length, 'bg-violet-300'],
+            [t('uiTools.different'), cmp.diff.length, 'bg-red-400'], [t('uiTools.identical'), cmp.same, 'bg-zinc-500'],
+          ] as const).map(([name, n, dot]) => (
+            <span key={name} className="flex items-center gap-1.5"><span className={`h-1.5 w-1.5 rounded-full ${dot}`} /><span className="tabular text-zinc-200">{n}</span>{name}</span>
           ))}
         </div>
 
@@ -127,14 +123,13 @@ export const CompareModal = ({ a, b, onCopy, onClose }: CompareModalProps) => {
                 <div key={d.a.Path} className="px-3 py-1.5 text-[13px]">
                   <div className="flex items-center gap-2.5"><FileIcon name={d.a.Name} isDir={d.a.IsDir} size={15} /><span dir="auto" className="min-w-0 flex-1 truncate">{d.a.Name}</span>
                     {d.newer && <span className="shrink-0 rounded bg-white/[0.07] px-1.5 text-[10.5px] text-zinc-400">{t('uiTools.newerIn', { side: d.newer.toUpperCase() })}</span>}</div>
-                  <div dir="ltr" className="mt-0.5 flex gap-6 ps-[26px] text-start font-mono text-[11px] text-zinc-500">
+                  <div dir="ltr" className="mt-0.5 flex gap-6 ps-[26px] text-start text-[11px] text-zinc-500">
                     <span>A {d.a.IsDir ? '--' : formatBytes(d.a.Size, 1)} · {fmtDate(d.a.ModTime)}</span><span>B {d.b.IsDir ? '--' : formatBytes(d.b.Size, 1)} · {fmtDate(d.b.ModTime)}</span>
                   </div>
                 </div>
               ))}
             </Section>
           )}
-          {(a.items.some((i) => i.IsDir) || b.items.some((i) => i.IsDir)) && <div className="text-[11.5px] text-zinc-600">{t('uiTools.dirsByName')}</div>}
         </div>
       </div>
       {confirm && (

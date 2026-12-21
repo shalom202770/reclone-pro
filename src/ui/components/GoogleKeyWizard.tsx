@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Check, ExternalLink, Loader2, X } from 'lucide-react';
 import { useTranslation } from '../../i18n/context';
+import { backend } from '../lib/backend';
 
 const LINKS = {
   project: 'https://console.cloud.google.com/projectcreate?hl=en',
@@ -46,15 +47,15 @@ export const GoogleKeyWizard = ({ driveAccounts, existingNames, onClose, onDone,
 
   const runCheck = async () => {
     setCheck('busy');
-    const r = await window.electronAPI!.checkGoogleClientId(id).catch(() => ({ ok: false, reason: 'network' as const }));
+    const r = await backend.checkGoogleClientId(id).catch(() => ({ ok: false, reason: 'network' as const }));
     setCheck(r.ok ? 'ok' : (r.reason || 'unknown'));
   };
 
   const connect = async () => {
     setBusy(true);
     try {
-      if (mode === 'existing') await window.electronAPI!.updateRemoteKey(target, id, sec);
-      else await window.electronAPI!.createRemote(name, 'drive', { client_id: id, client_secret: sec });
+      if (mode === 'existing') await backend.updateRemoteKey(target, id, sec);
+      else await backend.createRemote(name, 'drive', { client_id: id, client_secret: sec });
       onDone(t(mode === 'existing' ? 'uiKey.connectedExisting' : 'uiKey.connectedNew'));
     } catch {
       onError(t('uiKey.failed'));
@@ -62,7 +63,7 @@ export const GoogleKeyWizard = ({ driveAccounts, existingNames, onClose, onDone,
     }
   };
 
-  const open = (url: string) => window.electronAPI?.openExternal(url);
+  const open = (url: string) => backend.openExternal(url);
   const Instr = ({ children }: { children: React.ReactNode }) => (
     <li className="flex gap-2.5 text-[13px] leading-relaxed text-zinc-300"><span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-sky-400" /><span>{children}</span></li>
   );

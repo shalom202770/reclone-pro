@@ -5,6 +5,7 @@ import type { RcloneItem } from '../../types';
 import { useTranslation } from '../../i18n/context';
 import { formatBytes } from '../../lib/utils';
 import { FileIcon } from './FileIcon';
+import { backend } from '../lib/backend';
 
 const MAX = 1000;
 const fmtDate = (iso: string) => { const d = new Date(iso); return isNaN(d.getTime()) ? '' : d.toLocaleDateString('he-IL'); };
@@ -27,11 +28,10 @@ export const SearchModal = ({ remote, path, isLocal, onShow, onClose }: {
   const [started, setStarted] = useState(false);
   const runId = useRef('');
 
-  const stop = useCallback(() => { if (runId.current) window.electronAPI?.searchCancel(runId.current); }, []);
+  const stop = useCallback(() => { if (runId.current) backend.searchCancel(runId.current); }, []);
 
   useEffect(() => {
-    const api = window.electronAPI;
-    if (!api) return;
+    const api = backend;
     const offBatch = api.onSearchBatch(({ id, items }) => {
       if (id !== runId.current) return;
       setResults((prev) => (prev.length >= MAX ? prev : prev.concat(items).slice(0, MAX)));
@@ -56,7 +56,7 @@ export const SearchModal = ({ remote, path, isLocal, onShow, onClose }: {
     const id = `s${Date.now()}`;
     runId.current = id;
     setResults([]); setError(''); setRunning(true); setStarted(true);
-    window.electronAPI?.searchStart(id, remote, wholeAccount ? '' : path, q);
+    backend.searchStart(id, remote, wholeAccount ? '' : path, q);
   };
 
   const show = (it: RcloneItem) => { onShow(it.IsDir ? it.Path : parentOf(it.Path)); onClose(); };

@@ -21,24 +21,19 @@ Before this handoff, an earlier UI refactor got stuck applying partial edits ont
 - `electron/` — **DO NOT BREAK.** Contains working Electron Main process (`main.ts`), Preload bridge (`preload.ts`), Rclone wrapper (`rclone.ts`), and GitHub auto-updater logic.
 - `src/legacy_ui/` — **REFERENCE ARCHIVE ONLY.** All original UI components (`FilePane.tsx`, `Toolbar.tsx`, `App.tsx`, Union Wizard, Account Manager, Folder Comparison, Transfer Manager, Settings, Logs) were moved here intact.
   - **Rule:** Never copy legacy CSS/styling from here, **always** inspect these files and `electron/preload.ts` to extract the exact working IPC calls, parameter shapes, and business logic.
-- `src/ui/` — **ACTIVE NEW FRONTEND.** Currently contains a working skeleton:
-  - `src/ui/layout/MainLayout.tsx`
-  - `src/ui/layout/Sidebar.tsx`
-  - `src/ui/components/UnifiedToolbar.tsx`
-  - `src/ui/components/FileBrowser.tsx`
+- `src/ui/` — **ACTIVE NEW FRONTEND** (with `src/App.tsx` as the shell). Main pieces:
+  - Layout: `layout/MainLayout.tsx`, `layout/Sidebar.tsx`; top bar `components/UnifiedToolbar.tsx`; per-pane tabs `PaneTabs.tsx`; the column between the panes `PaneBridge.tsx`.
+  - Files: `FileBrowser.tsx` (list / grid, multi-select, drag & drop, context menu, virtual scroll), `FileIcon.tsx`, `FileTools.tsx`, `ContextMenu.tsx`, `Dialogs.tsx`.
+  - Windows: `GlassSettings.tsx`, `UnionWizard.tsx`, `CompareModal.tsx`, `SyncModal.tsx`, `RulesModal.tsx`, `SearchModal.tsx`, `QuickLook.tsx` (+ `MediaPlayer.tsx`, `PdfView.tsx`, `ZoomImage.tsx`), `GoogleKeyWizard.tsx`, `RcloneSetup.tsx`, `FfmpegSetup.tsx`, `TransferBar.tsx`, `LogsDrawer.tsx`.
+  - State / helpers in `src/ui/lib/`: `transferStore.ts` (transfers live outside React), `rules.ts` (automatic transfer rules + scheduler), `dirCache.ts`, `favorites.ts`, `appSettings.ts`, `paths.ts`.
+- New main-process modules: `electron/rcd.ts` (background `rclone rcd` engine), `electron/shareLink.ts`, `electron/bwlimit.ts`, `electron/ffmpeg.ts`.
+- Done features and the agreed order of next ones are tracked in `docs/ROADMAP.md`.
 
-### Current Live State (What Works vs. What Is Broken/Missing)
-- **Works:** `npm run build` passes. App opens in dark Dual Pane mode showing live files from `Local Mac` and cloud remotes (e.g., `שלום_מורחב`, `שלום_רגיל`). Right-side RTL Sidebar loads remotes via IPC. Folder icons are updated to macOS Sky Blue.
-- **Broken / Needs Immediate Fix:**
-  1. **Toolbar buttons are dead/incomplete:** Top toolbar only renders a few unlinked icons; core file actions (Copy, Move, Delete, New Folder, Rename, Search, Clean Share Link, Union Wizard, Folder Compare, Dual/Single pane toggle, Grid/List + Size Slider) are not wired yet.
-  2. **File table formatting bugs:**
-     - Sizes display raw KB (e.g. `KB 1967786.4`) and wrap onto 2 lines. Must format automatically to human-readable `B / KB / MB / GB / TB` with `whitespace-nowrap` and fixed column widths.
-     - Date column clips on the left edge in RTL dual pane.
-     - Breadcrumbs show reversed slashes (`// Local Mac`) because they lack `dir="ltr"`.
-  3. **Missing file interactions:** Multi-selection (Click, Cmd/Ctrl+Click, Shift+Click), double-click navigation/open, Drag & Drop between panes, Right-Click Context Menu, and Grid View with icon size slider.
-  4. **Missing Settings & Modals:** Bottom-right Settings button (`הגדרות`) is not wired to the new 4-tab Settings modal; Union Wizard, Account Manager, and Folder Compare modals need to be ported/wrapped in the new dark aesthetic.
-  5. **Missing Transfer Manager:** Bottom `TransferBar` is not built/wired yet.
-  6. **Performance optimizations (Phase 3):** Not implemented yet.
+### Current Live State (Dec 2026)
+- Everything in section 4 is built and wired, plus: per-pane tabs, Quick Look (Space), search across a whole account, sound + notification when transfers finish, time-based speed limits, folder sync with a dry-run preview, automatic transfer rules, Rclone and ffmpeg download on demand.
+- Checks: `npm run build` passes; `npm run test:e2e` (Playwright on the built Electron app) passes in full.
+- Next: the fix round from `docs/qa-baseline/QA-REPORT.md` (critical + medium items) and the `src/ui/lib/backend.ts` bridge are done, and the new black-and-white logo is in (`scripts/gen-logo-icons.py` rebuilds every icon from `resources/logo-source/`). The Electron edition is locked at the local git tag `electron-locked`. Next is a separate parallel edition in Rust + Tauri in its own folder / branch, without replacing or deleting the Electron version (details in `docs/ROADMAP.md`); both editions share the same UI through `backend.ts`. Still open: editing an existing account (needs a new IPC).
+- Not yet verified on real cloud accounts: search, sync and rules (tested on local folders only); Windows / Linux downloads of Rclone and ffmpeg (tested on macOS only).
 
 ---
 
@@ -49,10 +44,13 @@ The user refined the aesthetic through multiple mockups and live tests and settl
    - Deep dark / Obsidian primary canvas (keep the dark elegance currently in `src/ui/`, e.g., `#0c0d10` / `#111216` main panes, `#090a0c` or `#14161b` sidebar & unified toolbar).
    - **Subtle Glass ONLY:** Do NOT use loud purple/neon "AI-slop" gradients or overly washed-out transparency. Use refined `backdrop-blur-md` / `backdrop-blur-xl` with crisp `1px` borders (`border-white/[0.08]` or `border-white/10`) and soft hover surfaces (`hover:bg-white/[0.05]`).
    - Glass transparency must remain user-controllable via CSS variable `--glass-opacity` (saved in `localStorage`, slider in Settings from `0%` solid opaque to subtle glass, defaulting to subtle/clean).
+   - **Themes:** dark (the default, and it must stay the default) / light / follow-system, plus a user folder colour. Colours are CSS-variable tokens (`src/index.css` + `tailwind.config.js`). In the light theme Tailwind `white` means ink (dark) and `black` means paper, so `bg-white/5`-style tints work in both themes. For a surface that must stay dark in both themes use literal `neutral-*` colours or the `.rc-dark-scope` class (used by Quick Look), never `text-white` / `bg-white`.
+   - **Light theme surfaces (user decision):** the file area (`--c-main`) and the top bar / pane header row (`--c-bar`, class `rc-bg-bar`) are pure white; chrome and sidebar are a very light grey. The dark theme was deliberately left as it is.
 2. **Icons & Accents:**
    - Use `lucide-react` exclusively (`strokeWidth={1.5}`).
    - Folders: **macOS Sky Blue** (`text-sky-400` / `fill-sky-400/20`).
    - Selected rows/items: subtle sky accent (`bg-sky-500/15` with crisp border/highlight).
+   - File icons are our own SVGs in `FileIcon.tsx` (two-tone folder, file page with a colour label per kind: video, audio, image, pdf, sheet, slides, doc, archive with a zipper, code). The user rejected generic icons as looking "AI".
    - **BANNED STYLES:** Zero orange/amber legacy folder colors, zero glowing blue drop-shadows (`box-shadow` glows), zero bulky double-bordered buttons, zero legacy multi-theme color pickers in Settings.
 3. **Typography & Layout:**
    - Native system font stack (`-apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Inter, sans-serif`).
@@ -114,3 +112,36 @@ Completely replaces the bloated legacy Settings modal. Structured like modern ma
 3. **Preserve All Legacy Functionality:** Do not drop Rclone features (Union, Compare, Logs, Notifications, Auto-Updater) when modernizing the UI.
 4. **Cross-Platform Guardrails:** Never hardcode macOS-only paths (`/Users/...`) or macOS-only window assumptions without checking `process.platform` / OS fallbacks for Windows & Linux.
 5. **Verify Every Slice:** After each implementation step, run `npm run build` (and `npm run build:electron` if `electron/` was touched) and fix all TypeScript/CSS errors before reporting completion.
+
+---
+
+## 6. Decisions Made With the User (keep following them)
+### Look and feel
+- The user's most repeated feedback: designs that look "AI" are rejected. Keep things plain and normal, modelled on real macOS apps (Finder, Quick Look, Preview) and on Air Explorer. No blur reveals, no dimmed backdrops behind Quick Look, no browser-like or Google-styled viewers, no decorative glows.
+- When unsure what the user means by a visual change, restate it in plain Hebrew and wait for a yes before changing (they asked for this explicitly).
+- Quick Look (Space): a plain grey window (always grey, also in the light theme), about 90% of the screen, grows out of the file icon and shrinks back into it, a loading ring then a short zoom-in (no blur). Title bar: round close button, centred name, icon-only "open in app". Previous / next arrows appear on the picture edges only on hover. Folders and archives (and any file without a preview) show a large info card: size, contents, created, modified. Own video/audio player (±10s, speed, repeat, volume, PiP, fullscreen; its bar uses fixed light colours), own PDF viewer with a page-thumbnail column, pinch zoom in images and PDFs.
+- The column between the panes: plain square buttons without captions: copy right→left, copy left→right, compare, sync. Shift+click moves instead of copying.
+- Rename is labelled "שנה שם" (not "שם חדש").
+- Transfers drawer is one Air-Explorer-style table (action, source, target, status, size, progress, speed, ETA), expandable rows, right-click menu, resizable height. Finished transfers turn green.
+- Favorites default to the Finder set: Downloads, Documents, Movies (Videos off macOS), Pictures, Desktop; folders can be added by right-click or by dragging to the sidebar.
+- Declined idea: a full keyboard-shortcut system. Only the existing shortcuts (Space, Cmd/Ctrl+T/W, Cmd/Ctrl+F, Cmd/Ctrl+Shift+F, Cmd/Ctrl+,).
+
+### Safety rules for features that change files
+- Folder sync always runs a dry run first (`rclone sync|copy --dry-run --combined -`) and shows what will be copied / updated / deleted; anything that deletes needs a red button plus a confirm dialog. Changing an option throws the old preview away.
+- Sync is refused when source and target are the same folder or one is inside the other; "exact mirror" onto the root of a drive, `/` or the home folder is refused (`syncProblem` in `electron/rclone.ts`, checked again when the transfer starts).
+- Plain copies keep `--ignore-existing` (never overwrite); only syncs the user approved update changed files.
+- Automatic rules offer only "copy (add and update)" and "move", never mirror. A rule can be saved only after a check of its current source / target / mode / filters. Rules run only while the app is open (overdue rules run at start); a run that found nothing leaves no row and makes no sound.
+- Google Drive allows two files with the same name in one folder: selection and keys use `Path + "\u0000" + ID`, never the path alone.
+
+### Downloads of outside tools
+- Rclone and ffmpeg are not bundled. They are downloaded on request into the app's own folder (`userData/bin`), over https only, and verified against the publisher's SHA256 before unpacking. Rclone: downloads.rclone.org. ffmpeg: ffmpeg.martin-riedl.de (macOS, Linux), BtbN FFmpeg-Builds on GitHub (Windows, `gpl-shared`). The app prefers its own copy, then one installed on the computer.
+
+### Working with the user
+- Before starting a large or complex stage, tell the user first so they can switch the model (they move to Opus for the hard parts).
+- Commit to git only when the user asks. The user has declined committing for now; all work is uncommitted on `ui-v1.0.7`.
+- Never ask for, repeat or store a Google Client Secret or any other secret. A client secret was once exposed in a screenshot: never repeat it, advise rotating it.
+- Do not change sharing permissions or write to the user's real cloud accounts unless asked.
+
+### Testing
+- Playwright drives the built app with a throw-away `--user-data-dir` and fixtures under `/tmp/reclone-e2e`; tests must never touch the real profile (`~/Library/Application Support/reclone-pro`) or real folders. Pure helpers (`shareLink.ts`, `bwlimit.ts`) have plain unit specs.
+- Real download checks (Rclone, ffmpeg) must run inside Electron with a temp profile: `extract-zip` hangs under plain Node 26, so a Node-only test gives a false failure.

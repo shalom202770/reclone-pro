@@ -51,8 +51,8 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1360,
     height: 880,
-    minWidth: 480,
-    minHeight: 380,
+    minWidth: 960,
+    minHeight: 520,
     titleBarStyle: 'hiddenInset',
     trafficLightPosition: { x: 16, y: 16 },
     // macOS: fully see-through, the glass effect comes from the system. Other systems cannot do that, so they get a solid colour.

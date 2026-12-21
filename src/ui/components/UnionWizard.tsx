@@ -4,6 +4,7 @@ import type { RemoteInfo, RemoteStorageInfo } from '../../types';
 import { useTranslation } from '../../i18n/context';
 import { formatBytes } from '../../lib/utils';
 import { isLocalRemote } from '../lib/paths';
+import { backend } from '../lib/backend';
 
 /** keeps "11.1 TB" in reading order inside a right-to-left sentence */
 const iso = (v: string) => `\u2066${v}\u2069`;
@@ -41,7 +42,7 @@ export const UnionWizard = ({ remotes, onClose, onCreated, onOpenAccounts, onToa
   useEffect(() => {
     let alive = true;
     cloud.forEach((r) => {
-      window.electronAPI?.getStorageUsage(r.name).then((s) => { if (alive) setSpace((p) => ({ ...p, [r.name]: s })); }).catch(() => {});
+      backend.getStorageUsage(r.name).then((s) => { if (alive) setSpace((p) => ({ ...p, [r.name]: s })); }).catch(() => {});
     });
     return () => { alive = false; };
   }, [cloud]);
@@ -62,7 +63,7 @@ export const UnionWizard = ({ remotes, onClose, onCreated, onOpenAccounts, onToa
     if (!canCreate) return;
     setBusy(true);
     try {
-      await window.electronAPI!.createUnionRemote(name, picked, policy);
+      await backend.createUnionRemote(name, picked, policy);
       onToast(t('uiTools.unionCreated', { name }));
       onCreated(name);
       onClose();
@@ -95,7 +96,7 @@ export const UnionWizard = ({ remotes, onClose, onCreated, onOpenAccounts, onToa
             <input
               dir="ltr" value={name} placeholder="all_drives" disabled={busy}
               onChange={(e) => setName(e.target.value.replace(/\s+/g, '_'))}
-              className="w-full rounded-md border border-white/10 bg-black/30 px-3 py-1.5 font-mono text-[13px] text-zinc-100 outline-none focus:border-sky-400/60"
+              className="w-full rounded-md border border-white/10 bg-black/30 px-3 py-1.5 text-[13px] text-zinc-100 outline-none focus:border-sky-400/60"
             />
             <span className={`mt-1 block text-[11.5px] ${name && (!nameValid || taken) ? 'text-red-300' : 'text-zinc-600'}`}>
               {taken ? t('uiTools.unionExists') : t('uiTools.unionNameHint')}
@@ -128,7 +129,7 @@ export const UnionWizard = ({ remotes, onClose, onCreated, onOpenAccounts, onToa
                       <Cloud size={15} strokeWidth={1.5} className="shrink-0 text-zinc-400" />
                       <span className="min-w-0 flex-1">
                         <span className="block truncate text-[13px]">{r.name}</span>
-                        <span dir="ltr" className="block text-start font-mono text-[10.5px] text-zinc-500">{r.type}{s && s.total > 0 ? ` · ${t('uiSidebar.free', { size: formatBytes(s.free, 1) })}` : ''}</span>
+                        <span className="block text-start text-[10.5px] text-zinc-500"><bdi dir="ltr" className="font-mono">{r.type}</bdi>{s && s.total > 0 ? <bdi dir="auto"> · {t('uiSidebar.free', { size: formatBytes(s.free, 1) })}</bdi> : null}</span>
                       </span>
                     </button>
                   );

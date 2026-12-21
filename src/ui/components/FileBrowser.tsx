@@ -17,6 +17,7 @@ import { addFavorite } from '../lib/favorites';
 import { QuickLook } from './QuickLook';
 import { displayExt, dirname, isLocalRemote, joinPath, resolveCurrentDir, toCrumbs } from '../lib/paths';
 import { FRESH_MS, getCached, invalidateDir, invalidateRemote, putCached, signature } from '../lib/dirCache';
+import { backend } from '../lib/backend';
 
 export type ViewMode = 'list' | 'grid';
 type SortKey = 'name' | 'size' | 'type' | 'date';
@@ -71,7 +72,17 @@ export interface DragPayload { remote: string; items: Array<Pick<RcloneItem, 'Pa
 /** Selection key. Google Drive can hold two files with the SAME name in one folder: the ID keeps them apart. */
 export const selKey = (i: RcloneItem) => (i.ID ? `${i.Path}\u0000${i.ID}` : i.Path);
 
-const COLS = 'grid grid-cols-[minmax(0,1fr)_84px_92px_132px] items-center gap-x-3 px-3';
+/**
+ * List columns by pane width. The name column never gets narrower than 180px (it used to vanish in a half-screen window):
+ * when the pane is narrow, the type and then the date column are dropped instead. The name column also stops at 520px,
+ * so in a single wide pane the size is not a screen away from the name.
+ */
+const colsFor = (w: number) => {
+  const base = 'grid items-center gap-x-3 px-3 justify-start';
+  if (w >= 560) return { cls: `${base} grid-cols-[minmax(180px,520px)_84px_92px_132px]`, type: true, date: true };
+  if (w >= 450) return { cls: `${base} grid-cols-[minmax(180px,520px)_84px_132px]`, type: false, date: true };
+  return { cls: `${base} grid-cols-[minmax(180px,520px)_84px]`, type: false, date: false };
+};
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const formatDateTime = (iso: string) => {
@@ -102,14 +113,14 @@ const GridTile = ({
   useEffect(() => {
     const known = thumbMemory.get(thumbKey(remote, item));
     setThumb(known ?? null);
-    if (known || !wantsThumb || !window.electronAPI?.getThumbnailUrl) return;
+    if (known || !wantsThumb) return;
     const el = ref.current;
     if (!el) return;
     let cancelled = false;
     const io = new IntersectionObserver((entries) => {
       if (!entries[0].isIntersecting) return;
       io.disconnect();
-      window.electronAPI!.getThumbnailUrl(remote, item.Path, item.ID)
+      backend.getThumbnailUrl(remote, item.Path, item.ID)
         .then((url) => {
           if (!url) return;
           if (thumbMemory.size > 800) thumbMemory.clear();
@@ -160,7 +171,7 @@ const StripBtn = ({ icon, label, text, onClick, disabled, danger, compact, press
     title={title || label}
     aria-label={label}
     aria-expanded={pressed}
-    className={`flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] transition-colors disabled:opacity-35 ${
+    className={`flex shrink-0 items-center gap-1.5 rounded-md px-2 py-1 text-[12.5px] transition-colors disabled:opacity-[0.55] ${
       danger ? 'text-zinc-300 enabled:hover:bg-red-500/15 enabled:hover:text-red-300' : 'text-zinc-300 enabled:hover:bg-white/[0.07] enabled:hover:text-white'
     } ${pressed ? 'bg-white/[0.07]' : ''}`}
   >
@@ -238,7 +249,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
 
   // ---- loading ---------------------------------------------------------
   useEffect(() => {
-    if (!remote || !window.electronAPI) return;
+    if (!remote) return;
     const id = ++reqId.current;
     const force = forceRef.current;
     forceRef.current = false;
@@ -267,7 +278,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     }
 
     const silent = !!hit;
-    window.electronAPI.listItems(remote, path, showHidden)
+    backend.listItems(remote, path, showHidden)
       .then((data) => {
         if (id !== reqId.current) return;
         const fresh = data || [];
@@ -392,7 +403,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
 
   const openItem = useCallback((item: RcloneItem) => {
     if (item.IsDir) { onNavigate(item.Path); return; }
-    if (local) window.electronAPI?.openPath(item.Path, remote).catch((e) => onToast(errText(e), 'error'));
+    if (local) backend.openPath(item.Path, remote).catch((e) => onToast(errText(e), 'error'));
   }, [local, remote, onNavigate, onToast]);
 
   const selectedItems = useMemo(() => sorted.filter((i) => selected.has(selKey(i))), [sorted, selected]);
@@ -437,7 +448,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     if (local) { onToast(t('browser.shareLocalOnly'), 'error'); return; } // rclone cannot make a link for a file on this computer
     const copy = (text: string) => navigator.clipboard.writeText(text);
     try {
-      const res = await window.electronAPI!.getShareLink(remote, item.Path, item.IsDir);
+      const res = await backend.getShareLink(remote, item.Path, item.IsDir);
       if (res.success && res.url) {
         await copy(res.url);
         onToast(t('browser.linkCopied'));
@@ -465,7 +476,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     if (newName === item.Name) return;
     setBusy(t('browser.busyRename'));
     try {
-      await window.electronAPI!.renameItem(remote, item.Path, joinPath(dirname(item.Path), newName, local));
+      await backend.renameItem(remote, item.Path, joinPath(dirname(item.Path), newName, local));
       reload();
     } catch (e) { onToast(errText(e), 'error'); }
     finally { setBusy(null); }
@@ -475,7 +486,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     setDialog(null);
     setBusy(t('browser.busyCreate'));
     try {
-      await window.electronAPI!.createFolder(remote, currentDir, name);
+      await backend.createFolder(remote, currentDir, name);
       // show it right away; the reload below confirms it from the server
       setItems((prev) => [...prev, { Path: joinPath(currentDir, name, local), Name: name, Size: 0, ModTime: new Date().toISOString(), IsDir: true }]);
       onToast(t('browser.folderCreated'));
@@ -488,7 +499,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     setDialog(null);
     setBusy(t('browser.busyDelete'));
     try {
-      for (const it of targets) await window.electronAPI!.deleteItem(remote, it.Path, it.IsDir);
+      for (const it of targets) await backend.deleteItem(remote, it.Path, it.IsDir);
     } catch (e) { onToast(errText(e), 'error'); }
     finally { setBusy(null); }
     reload();
@@ -531,18 +542,18 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     return `${wanted} ${Date.now()}${suffix}`;
   };
   const compress = (item: RcloneItem) =>
-    runTool(t('uiFiles.busyCompress'), () => window.electronAPI!.archiveCompress(item.Path, joinPath(dirname(item.Path), uniqueName(item.Name, '.zip'), local), remote));
+    runTool(t('uiFiles.busyCompress'), () => backend.archiveCompress(item.Path, joinPath(dirname(item.Path), uniqueName(item.Name, '.zip'), local), remote));
   const extract = (item: RcloneItem) =>
-    runTool(t('uiFiles.busyExtract'), () => window.electronAPI!.archiveExtract(item.Path, joinPath(dirname(item.Path), uniqueName(item.Name.replace(ARCHIVE_RE, '')), local), remote));
-  const convertImage = (item: RcloneItem, fmt: 'jpeg' | 'png') => runTool(t(local ? 'uiFiles.busyConvert' : 'uiFiles.busyConvertCloud'), () => window.electronAPI!.imageConvert(item.Path, fmt, remote));
+    runTool(t('uiFiles.busyExtract'), () => backend.archiveExtract(item.Path, joinPath(dirname(item.Path), uniqueName(item.Name.replace(ARCHIVE_RE, '')), local), remote));
+  const convertImage = (item: RcloneItem, fmt: 'jpeg' | 'png') => runTool(t(local ? 'uiFiles.busyConvert' : 'uiFiles.busyConvertCloud'), () => backend.imageConvert(item.Path, fmt, remote));
   const convertMedia = (item: RcloneItem, preset: 'mp4' | 'mp3' | 'web') =>
-    runTool(t(local ? 'uiFiles.busyConvert' : 'uiFiles.busyConvertCloud'), () => window.electronAPI!.mediaConvert(item.Path, item.Path.replace(/\.[^.\\/]+$/, `_converted.${preset === 'mp3' ? 'mp3' : 'mp4'}`), preset, remote));
+    runTool(t(local ? 'uiFiles.busyConvert' : 'uiFiles.busyConvertCloud'), () => backend.mediaConvert(item.Path, item.Path.replace(/\.[^.\\/]+$/, `_converted.${preset === 'mp3' ? 'mp3' : 'mp4'}`), preset, remote));
 
   const applyBatchRename = async (renames: Array<{ item: RcloneItem; newName: string }>) => {
     setDialog(null);
     setBusy(t('browser.busyRename'));
     try {
-      for (const r of renames) await window.electronAPI!.renameItem(remote, r.item.Path, joinPath(dirname(r.item.Path), r.newName, local));
+      for (const r of renames) await backend.renameItem(remote, r.item.Path, joinPath(dirname(r.item.Path), r.newName, local));
       onToast(t('uiFiles.renamed', { count: renames.length }));
     } catch (e) { onToast(errText(e), 'error'); }
     finally { setBusy(null); reload(); }
@@ -552,8 +563,8 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     setDialog(null);
     setBusy(t('uiFiles.busyMove'));
     try {
-      await window.electronAPI!.createFolder(remote, currentDir, name);
-      const res = await window.electronAPI!.moveItems(targets.map((i) => i.Path), joinPath(currentDir, name, true), remote);
+      await backend.createFolder(remote, currentDir, name);
+      const res = await backend.moveItems(targets.map((i) => i.Path), joinPath(currentDir, name, true), remote);
       if (!res.success) onToast(res.error || t('uiFiles.toolFailed'), 'error');
     } catch (e) { onToast(errText(e), 'error'); }
     finally { setBusy(null); reload(); }
@@ -563,7 +574,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     setDialog(null);
     setBusy(t('browser.busyDelete'));
     try {
-      for (const p of paths) await window.electronAPI!.deleteItem(remote, p, false);
+      for (const p of paths) await backend.deleteItem(remote, p, false);
       onToast(t('uiFiles.dupDeleted', { count: paths.length }));
     } catch (e) { onToast(errText(e), 'error'); }
     finally { setBusy(null); reload(); }
@@ -698,7 +709,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
       try { onDropItems(JSON.parse(raw) as DragPayload, target, e.shiftKey); } catch { /* ignore malformed drag data */ }
       return;
     }
-    const paths = Array.from(e.dataTransfer.files).map((f) => window.electronAPI?.getPathForFile(f) || '').filter(Boolean);
+    const paths = Array.from(e.dataTransfer.files).map((f) => backend.getPathForFile(f) || '').filter(Boolean);
     if (paths.length) onDropOsFiles(paths, target);
   };
 
@@ -771,6 +782,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
   const sortArrow = (key: SortKey) =>
     sort.key === key ? (sort.order === 'asc' ? <ArrowUp size={11} className="text-sky-400" /> : <ArrowDown size={11} className="text-sky-400" />) : null;
 
+  const cols = colsFor(bodyWidth);
   const headerCell = (key: SortKey, label: string, align = '') => (
     <button
       onClick={() => toggleSort(key)}
@@ -792,6 +804,17 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
     info?.isUnion ? <Layers size={14} strokeWidth={1.5} /> : <Cloud size={14} strokeWidth={1.5} />;
 
   const selectedBytes = selectedItems.reduce((s, i) => s + (i.IsDir ? 0 : i.Size), 0);
+  // free space of this pane's account: the sidebar reads it (one account at a time) and caches it; here we only show it
+  const readFree = useCallback((): number | null => {
+    try { const v = JSON.parse(localStorage.getItem('reclone_space_cache') || '{}')[remote]; return v && v.total > 0 ? v.free : null; } catch { return null; }
+  }, [remote]);
+  const [freeBytes, setFreeBytes] = useState<number | null>(readFree);
+  useEffect(() => {
+    setFreeBytes(readFree());
+    const on = () => setFreeBytes(readFree());
+    window.addEventListener('reclone-space', on);
+    return () => window.removeEventListener('reclone-space', on);
+  }, [readFree]);
 
   return (
     <div
@@ -885,11 +908,11 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
 
       {/* column headers (list view) */}
       {viewMode === 'list' && (
-        <div className={`${COLS} h-7 shrink-0 border-b border-white/[0.06] rc-bg-chrome`}>
+        <div className={`${cols.cls} h-7 shrink-0 border-b border-white/[0.06] rc-bg-chrome`}>
           {headerCell('name', t('browser.name'))}
           {headerCell('size', t('browser.size'))}
-          {headerCell('type', t('browser.type'))}
-          {headerCell('date', t('browser.modified'))}
+          {cols.type && headerCell('type', t('browser.type'))}
+          {cols.date && headerCell('date', t('browser.modified'))}
         </div>
       )}
 
@@ -901,9 +924,9 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
           viewMode === 'list' ? (
             <div aria-hidden>
               {Array.from({ length: 12 }).map((_, i) => (
-                <div key={i} className={`${COLS} h-[30px]`}>
+                <div key={i} className={`${cols.cls} h-[30px]`}>
                   <div className="flex items-center gap-2"><div className="rc-shimmer h-4 w-4 rounded" /><div className="rc-shimmer h-3 rounded" style={{ width: `${30 + ((i * 37) % 45)}%` }} /></div>
-                  <div className="rc-shimmer h-3 w-12 rounded" /><div className="rc-shimmer h-3 w-14 rounded" /><div className="rc-shimmer h-3 w-24 rounded" />
+                  <div className="rc-shimmer h-3 w-12 rounded" />{cols.type && <div className="rc-shimmer h-3 w-14 rounded" />}{cols.date && <div className="rc-shimmer h-3 w-24 rounded" />}
                 </div>
               ))}
             </div>
@@ -949,7 +972,7 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
                     onClick={(e) => { e.stopPropagation(); selectIndex(idx, { meta: e.metaKey || e.ctrlKey, shift: e.shiftKey }); }}
                     onDoubleClick={() => openItem(item)}
                     onContextMenu={(e) => onItemContextMenu(e, idx)}
-                    className={`${COLS} cursor-default text-[13px] ${
+                    className={`${cols.cls} cursor-default text-[13px] ${
                       dropTarget === item.Path ? 'bg-sky-500/25 text-white ring-1 ring-inset ring-sky-400/50' : sel ? 'bg-sky-500/15 text-white' : `text-zinc-300 hover:bg-white/[0.05] ${idx % 2 ? 'bg-white/[0.015]' : ''}`
                     } ${focusIdx === idx && active ? 'shadow-[inset_0_0_0_1px_rgba(56,189,248,0.35)]' : ''}`}
                   >
@@ -958,8 +981,8 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
                       <span dir="auto" className="truncate" title={item.Name}>{item.Name}</span>
                     </div>
                     <div dir="ltr" className="whitespace-nowrap text-end tabular text-[12px] text-zinc-400">{item.IsDir ? '--' : formatBytes(item.Size, 1)}</div>
-                    <div className="truncate whitespace-nowrap text-[12px] text-zinc-500">{typeLabel(item)}</div>
-                    <div dir="ltr" className="whitespace-nowrap text-end tabular text-[12px] text-zinc-500">{formatDateTime(item.ModTime)}</div>
+                    {cols.type && <div className="truncate whitespace-nowrap text-[12px] text-zinc-500">{typeLabel(item)}</div>}
+                    {cols.date && <div dir="ltr" className="whitespace-nowrap text-end tabular text-[12px] text-zinc-500">{formatDateTime(item.ModTime)}</div>}
                   </div>
                 );
               }
@@ -1010,6 +1033,10 @@ const FileBrowserInner = forwardRef<FileBrowserHandle, FileBrowserProps>(({
             <span className="text-sky-300/80">{t('browser.selected', { count: selected.size })}</span>
             {selectedBytes > 0 && <span dir="ltr" className="tabular">{formatBytes(selectedBytes, 1)}</span>}
           </>
+        )}
+        {freeBytes !== null && (
+          // the size is isolated as LTR so "57.2 GB" keeps its order inside the Hebrew sentence
+          <span className="ms-auto whitespace-nowrap">{t('uiSidebar.free', { size: '\u0001' }).split('\u0001').flatMap((part, i) => (i ? [<bdi key={i} dir="ltr" className="tabular">{formatBytes(freeBytes, 1)}</bdi>, part] : [part]))}</span>
         )}
       </div>
 

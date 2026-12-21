@@ -20,7 +20,7 @@ const IconBtn = ({ title, onClick, disabled, active, children }: {
     onClick={onClick}
     disabled={disabled}
     aria-pressed={active}
-    className={`shrink-0 rounded-md p-2 transition-colors disabled:opacity-30 ${
+    className={`shrink-0 rounded-md p-2 transition-colors disabled:opacity-[0.55] ${
       active ? 'bg-white/[0.12] text-white' : 'text-zinc-400 enabled:hover:bg-white/[0.07] enabled:hover:text-zinc-100'
     }`}
   >

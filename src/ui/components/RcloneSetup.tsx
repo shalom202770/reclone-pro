@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Loader2, RefreshCw } from 'lucide-react';
 import { useTranslation } from '../../i18n/context';
+import { backend } from '../lib/backend';
 
 type Stage = 'version' | 'download' | 'verify' | 'unpack' | 'done';
 
@@ -16,18 +17,17 @@ export const RcloneSetup = ({ onClose, onDone, reinstall }: { onClose: () => voi
   const [percent, setPercent] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => window.electronAPI?.onRcloneInstallProgress((p) => { setStage(p.stage); setPercent(p.percent); }), []);
+  useEffect(() => backend.onRcloneInstallProgress((p) => { setStage(p.stage); setPercent(p.percent); }), []);
 
   const install = async () => {
-    const api = window.electronAPI;
-    if (!api) return;
+    const api = backend;
     setBusy(true); setError(null); setStage('version'); setPercent(0);
     const res = await api.installRcloneDownload().catch((e: any) => ({ success: false, message: String(e?.message || e) }));
     setBusy(false);
     if (res.success) onDone(); else setError(res.message);
   };
   const recheck = async () => {
-    const r = await window.electronAPI?.detectRclone().catch(() => null);
+    const r = await backend.detectRclone().catch(() => null);
     if (r?.detected) onDone(); else setError(t('rcloneSetup.notFound'));
   };
 

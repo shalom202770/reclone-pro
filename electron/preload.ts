@@ -1,7 +1,8 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron';
 import type { RemoteInfo, RcloneItem, TransferTask, AppSettings, LogEntry, RemoteStorageInfo, SyncFilters, SyncMode, SyncPreview } from '../src/types';
+import type { Backend } from '../src/types/backend';
 
-const api = {
+const api: Backend = {
   isMac: process.platform === 'darwin',
   isWindows: process.platform === 'win32',
   platform: process.platform,
@@ -221,4 +222,4 @@ const api = {
 };
 
 contextBridge.exposeInMainWorld('electronAPI', api);
-export type ElectronAPI = typeof api;
+export type ElectronAPI = Backend;
